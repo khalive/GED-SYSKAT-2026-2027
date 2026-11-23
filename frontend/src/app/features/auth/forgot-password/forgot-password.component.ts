@@ -4,18 +4,23 @@ import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angula
 import { RouterLink } from '@angular/router';
 
 import { AuthService } from '../../../core/services/auth.service';
+import { NotificationService } from '../../../core/services/notification.service';
+import { TraductionService } from '../../../core/services/traduction.service';
 import { messageApi } from '../../../core/utils/http-erreur';
 import { IconComponent } from '../../../shared/icon/icon.component';
+import { TraductionPipe } from '../../../shared/traduction.pipe';
 import { AuthLayoutComponent } from '../auth-layout/auth-layout.component';
 
 @Component({
   selector: 'app-forgot-password',
-  imports: [ReactiveFormsModule, RouterLink, AuthLayoutComponent, IconComponent],
+  imports: [ReactiveFormsModule, RouterLink, AuthLayoutComponent, IconComponent, TraductionPipe],
   templateUrl: './forgot-password.component.html',
 })
 export class ForgotPasswordComponent {
   private readonly fb = inject(NonNullableFormBuilder);
   private readonly auth = inject(AuthService);
+  private readonly notifications = inject(NotificationService);
+  private readonly traductions = inject(TraductionService);
   private readonly destroyRef = inject(DestroyRef);
 
   protected readonly etat = signal<'saisie' | 'envoye'>('saisie');
@@ -45,10 +50,16 @@ export class ForgotPasswordComponent {
         this.chargement.set(false);
         this.etat.set('envoye');
         this.demarrerAttente();
+        this.notifications.confirmation(this.traductions.traduire('toast.confirmation.forgot'));
       },
       error: (err: HttpErrorResponse) => {
         this.chargement.set(false);
-        this.erreur.set(messageApi(err, "Impossible d'envoyer la demande. Réessayez."));
+        this.erreur.set(
+          this.traductions.traduireTexte(
+            messageApi(err, "Impossible d'envoyer la demande. Réessayez."),
+          ),
+        );
+        this.notifications.erreur(this.traductions.traduire('toast.error.request-reset'));
       },
     });
   }

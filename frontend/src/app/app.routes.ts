@@ -7,6 +7,7 @@ import {
   authGuard,
   guestGuard,
 } from './core/guards/auth.guard';
+import { permissionGuard } from './core/guards/permission.guard';
 
 export const routes: Routes = [
   {
@@ -46,6 +47,14 @@ export const routes: Routes = [
       import('./features/auth/reset-password/reset-password.component').then((m) => m.ResetPasswordComponent),
   },
   {
+    path: 'confirmer-changement-email',
+    title: 'Confirmer l’adresse e-mail · GED ENG',
+    loadComponent: () =>
+      import('./features/auth/confirm-email-change/confirm-email-change.component').then(
+        (m) => m.ConfirmEmailChangeComponent,
+      ),
+  },
+  {
     path: '',
     canActivate: [authGuard],
     loadComponent: () => import('./core/layout/shell/shell.component').then((m) => m.ShellComponent),
@@ -59,6 +68,11 @@ export const routes: Routes = [
         path: 'profil',
         title: 'Mon profil · GED ENG',
         loadComponent: () => import('./features/profil/profil.component').then((m) => m.ProfilComponent),
+      },
+      {
+        path: 'aide',
+        title: 'Aide · GED ENG',
+        loadComponent: () => import('./features/help/help.component').then((m) => m.HelpComponent),
       },
       {
         path: 'utilisateurs',
@@ -78,6 +92,65 @@ export const routes: Routes = [
         title: 'Journal d’audit · GED ENG',
         canActivate: [auditGuard],
         loadComponent: () => import('./features/audit/audit.component').then((m) => m.AuditComponent),
+      },
+      {
+        path: 'documents',
+        loadChildren: () =>
+          import('./features/documents/documents.routes').then((m) => m.documentsRoutes),
+      },
+      {
+        path: 'numerisation',
+        title: 'Numérisation · GED ENG',
+        canActivate: [permissionGuard],
+        data: { permission: 'lots.consulter' },
+        loadComponent: () =>
+          import('./features/documents/pages/numerisation/numerisation.component').then(
+            (m) => m.NumerisationComponent,
+          ),
+      },
+      {
+        path: 'demandes',
+        title: 'Demandes · GED ENG',
+        canActivate: [permissionGuard],
+        data: {
+          permissions: [
+            'demandes.creer',
+            'demandes.suivre',
+            'dossiers_etudiants.consulter',
+            'duplicata.verifier',
+            'demandes.valider',
+            'paiements.verifier',
+            'documents.generer',
+          ],
+        },
+        loadComponent: () =>
+          import('./features/workflow/demandes.component').then((m) => m.DemandesComponent),
+      },
+      {
+        path: 'conservation',
+        title: 'Conservation · GED ENG',
+        canActivate: [permissionGuard],
+        data: {
+          permissions: [
+            'conservation.gerer',
+            'emplacements.gerer',
+            'eliminations.etablir',
+            'eliminations.valider',
+            'eliminations.executer',
+          ],
+        },
+        loadComponent: () =>
+          import('./features/conservation/conservation.component').then(
+            (m) => m.ConservationComponent,
+          ),
+      },
+      {
+        path: 'systeme',
+        title: 'Sauvegardes · GED ENG',
+        canActivate: [permissionGuard],
+        data: { permission: 'sauvegardes.gerer' },
+        loadComponent: () =>
+          import('./features/core/systeme.component').then((m) => m.SystemeComponent),
       },
       {
         path: 'profil-etudiant',

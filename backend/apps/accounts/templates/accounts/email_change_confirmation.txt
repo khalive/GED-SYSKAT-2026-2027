@@ -1,0 +1,11 @@
+Bonjour {{ user.get_full_name|default:user.username }},
+
+Une demande de changement d'adresse e-mail a été faite pour votre compte GED ENG.
+Confirmez la nouvelle adresse {{ nouvelle_adresse }} en ouvrant le lien ci-dessous :
+
+{{ lien }}
+
+Ce lien expire dans {{ validite_heures }} heure(s) et ne peut servir qu'une fois. L'adresse actuelle de votre compte ne changera qu'après confirmation.
+Si vous n'êtes pas à l'origine de cette demande, ignorez ce message; votre adresse actuelle reste inchangée.
+
+— GED ENG

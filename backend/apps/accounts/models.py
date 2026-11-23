@@ -51,6 +51,7 @@ class Utilisateur(AbstractUser):
     class Langue(models.TextChoices):
         FRANCAIS = "fr", "Français"
         ARABE = "ar", "العربية"
+        ANGLAIS = "en", "English"
 
     email = models.EmailField("adresse e-mail", unique=True)
     type_utilisateur = models.CharField(
@@ -174,3 +175,16 @@ class JournalAudit(models.Model):
 
     def __str__(self):
         return f"{self.date_action:%d/%m/%Y %H:%M} - {self.utilisateur} - {self.action}"
+
+
+class ChangementEmailEnAttente(models.Model):
+    """Adresse en attente de confirmation; le courriel actuel reste inchangé."""
+
+    utilisateur = models.OneToOneField(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="changement_email_en_attente",
+    )
+    nouvelle_adresse = models.EmailField()
+    empreinte_jeton = models.CharField(max_length=64, unique=True)
+    demande_le = models.DateTimeField()

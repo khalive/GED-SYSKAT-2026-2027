@@ -4,15 +4,17 @@ import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/rou
 import { LIBELLES_TYPE, Langue } from '../../models/auth.models';
 import { AuthService } from '../../services/auth.service';
 import { NotificationService } from '../../services/notification.service';
+import { TraductionService } from '../../services/traduction.service';
 import { ThemeService } from '../../services/theme.service';
 import { messageApi } from '../../utils/http-erreur';
-import { IconComponent, IconName } from '../../../shared/icon/icon.component';
+import { IconComponent } from '../../../shared/icon/icon.component';
+import { TraductionPipe } from '../../../shared/traduction.pipe';
 
 const CLE_SIDEBAR = 'ged.sidebar';
 
 @Component({
   selector: 'app-shell',
-  imports: [RouterOutlet, RouterLink, RouterLinkActive, IconComponent],
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, IconComponent, TraductionPipe],
   templateUrl: './shell.component.html',
   styleUrl: './shell.component.scss',
 })
@@ -20,6 +22,7 @@ export class ShellComponent {
   protected readonly auth = inject(AuthService);
   protected readonly theme = inject(ThemeService);
   protected readonly notifs = inject(NotificationService);
+  private readonly traductions = inject(TraductionService);
   private readonly router = inject(Router);
 
   protected readonly reduit = signal(this.lireReduit());
@@ -27,13 +30,44 @@ export class ShellComponent {
   protected readonly menu = signal<'notif' | 'user' | null>(null);
   protected readonly annee = new Date().getFullYear();
 
-  /** Modules prévus : affichés pour montrer la feuille de route, non cliquables. */
-  protected readonly bientot: { label: string; icone: IconName }[] = [
-    { label: 'Documents', icone: 'file' },
-    { label: 'Numérisation', icone: 'scan' },
-    { label: 'Demandes', icone: 'inbox' },
-    { label: 'Conservation', icone: 'archive' },
-  ];
+  protected readonly peutConsulterDemandes = computed(() =>
+    [
+      'demandes.creer',
+      'demandes.suivre',
+      'dossiers_etudiants.consulter',
+      'duplicata.verifier',
+      'demandes.valider',
+      'paiements.verifier',
+      'documents.generer',
+    ].some((permission) => this.auth.hasPermission(permission)),
+  );
+  protected readonly peutConsulterConservation = computed(() =>
+    [
+      'conservation.gerer',
+      'emplacements.gerer',
+      'eliminations.etablir',
+      'eliminations.valider',
+      'eliminations.executer',
+    ].some((permission) => this.auth.hasPermission(permission)),
+  );
+  protected readonly peutGererSauvegardes = computed(() =>
+    this.auth.hasPermission('sauvegardes.gerer'),
+  );
+
+  protected readonly peutConsulterDocuments = computed(() =>
+    this.auth.hasPermission('document.consulter'),
+  );
+  protected readonly peutConsulterTypes = computed(() =>
+    this.auth.hasPermission('type_document.consulter'),
+  );
+  protected readonly peutConsulterDossiers = computed(() =>
+    this.auth.hasPermission('dossier.consulter'),
+  );
+  protected readonly peutConsulterNumerisation = computed(
+    () =>
+      this.auth.hasPermission('lots.consulter') ||
+      this.auth.hasPermission('lots.creer'),
+  );
 
   protected readonly nomAffiche = computed(() => {
     const u = this.auth.user();
@@ -66,6 +100,10 @@ export class ShellComponent {
     return LIBELLES_TYPE[t] ?? t;
   });
 
+  constructor() {
+    this.notifs.chargerServeur();
+  }
+
   @HostListener('document:click')
   @HostListener('document:keydown.escape')
   protected fermerMenus(): void {
@@ -90,7 +128,10 @@ export class ShellComponent {
   protected changerLangue(langue: Langue): void {
     if (this.auth.user()?.langue === langue) return;
     this.auth.changerLangue(langue).subscribe({
-      error: (err) => this.notifs.erreur(messageApi(err, 'Impossible de changer la langue.')),
+      error: (err) =>
+        this.notifs.erreur(
+          this.traductions.traduireTexte(messageApi(err, 'Impossible de changer la langue.')),
+        ),
     });
   }
 

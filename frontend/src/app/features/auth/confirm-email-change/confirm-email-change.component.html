@@ -1,0 +1,22 @@
+<app-auth-layout>
+  @if (etat() === 'verification') {
+    <h1 class="titre">{{ 'profile.email-confirm-title' | t }}</h1>
+    <p class="sous-titre">{{ 'profile.email-confirming' | t }}</p>
+  } @else if (etat() === 'succes') {
+    <div class="etat">
+      <span class="pastille-etat succes"><app-icon name="check" [size]="26" /></span>
+      <h1 class="titre">{{ 'profile.email-confirm-title' | t }}</h1>
+      <p class="sous-titre">{{ 'profile.email-confirm-success' | t }}</p>
+      <a [routerLink]="auth.isAuthenticated() ? '/profil' : '/login'" class="btn btn-primary btn-block">
+        {{ (auth.isAuthenticated() ? 'profile.email-confirm-profile' : 'profile.email-confirm-login') | t }}
+      </a>
+    </div>
+  } @else {
+    <div class="etat">
+      <span class="pastille-etat danger"><app-icon name="alert" [size]="26" /></span>
+      <h1 class="titre">{{ 'profile.email-confirm-title' | t }}</h1>
+      <p class="sous-titre">{{ 'profile.email-confirm-error' | t }}</p>
+      <a routerLink="/login" class="btn btn-primary btn-block">{{ 'profile.email-confirm-login' | t }}</a>
+    </div>
+  }
+</app-auth-layout>

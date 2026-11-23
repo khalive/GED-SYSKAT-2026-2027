@@ -11,7 +11,7 @@ from apps.accounts.models import AncienEtudiant, Role, Utilisateur
 
 
 UTILISATEURS_DEMO = (
-    ("ged-demo-administrateur", "Administrateur Démo", "administrateur", ("administrateur",), None),
+    ("ged-demo-administrateur", "Démo", "administrateur", ("administrateur",), None),
     ("ged-demo-auditeur", "Auditeur Démo", "auditeur", ("auditeur",), None),
     ("ged-demo-direction", "Direction Démo", "direction", ("direction",), None),
     ("ged-demo-archiviste", "Archiviste Démo", "archiviste", ("archiviste",), None),

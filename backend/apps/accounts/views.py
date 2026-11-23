@@ -1,16 +1,20 @@
 import csv
 import json
 import logging
+import secrets
 import smtplib
+from datetime import timedelta
 
+from django.conf import settings
 from django.http import StreamingHttpResponse
 from django_filters import rest_framework as django_filters
 from django.core.mail import BadHeaderError
 from django.db import transaction
+from django.utils import timezone
 from drf_spectacular.utils import OpenApiResponse, extend_schema
 from rest_framework import mixins, status
 from rest_framework.decorators import action
-from rest_framework.exceptions import NotFound, ValidationError
+from rest_framework.exceptions import APIException, NotFound, ValidationError
 from rest_framework.permissions import AllowAny, BasePermission
 from rest_framework.pagination import PageNumberPagination
 from rest_framework.response import Response
@@ -18,14 +22,29 @@ from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 from rest_framework.viewsets import GenericViewSet, ModelViewSet, ReadOnlyModelViewSet
 from rest_framework_simplejwt.exceptions import InvalidToken, TokenError
+from rest_framework_simplejwt.settings import api_settings
 from rest_framework_simplejwt.tokens import RefreshToken
+from rest_framework_simplejwt.token_blacklist.models import (
+    BlacklistedToken,
+    OutstandingToken,
+)
 from rest_framework_simplejwt.views import TokenObtainPairView, TokenRefreshView
 
 from .audit import journaliser
-from .models import AncienEtudiant, JournalAudit, Permission, Role, Utilisateur
+from .models import (
+    AncienEtudiant,
+    ChangementEmailEnAttente,
+    JournalAudit,
+    Permission,
+    Role,
+    Utilisateur,
+)
+from .email_change import empreinte_jeton_email, envoyer_confirmation_email
 from .password_reset import envoyer_lien_reinitialisation, invalider_refresh_tokens
 from .serializers import (
     ChangePasswordSerializer,
+    ConfirmerChangementEmailSerializer,
+    DemandeChangementEmailSerializer,
     GestionUtilisateurSerializer,
     InscriptionAncienEtudiantSerializer,
     InscriptionSerializer,
@@ -39,6 +58,7 @@ from .serializers import (
     PasswordResetRequestSerializer,
     ProfilEtudiantSerializer,
     ProfilUpdateSerializer,
+    RevoquerAutresSessionsSerializer,
     RoleGestionSerializer,
     RoleSimpleSerializer,
     UtilisateurSerializer,
@@ -58,6 +78,12 @@ MESSAGE_INSCRIPTION = (
     "Votre demande de création de compte a été reçue. "
     "Elle sera activée après vérification par l'administration."
 )
+
+
+class EchecEnvoiEmail(APIException):
+    status_code = status.HTTP_502_BAD_GATEWAY
+    default_detail = "L'e-mail de confirmation n'a pas pu être envoyé."
+    default_code = "email_unavailable"
 
 
 class InscriptionView(APIView):
@@ -204,6 +230,210 @@ class MeView(APIView):
             details={"champs": list(serializer.validated_data)},
         )
         return Response(UtilisateurSerializer(request.user).data)
+
+
+class ChangementEmailView(APIView):
+    @extend_schema(
+        tags=TAG,
+        summary="Demander le changement d'adresse e-mail",
+        description=(
+            "Envoie un lien de confirmation à la nouvelle adresse. "
+            "L'adresse actuelle reste active jusqu'à la confirmation."
+        ),
+        request=DemandeChangementEmailSerializer,
+        responses={
+            202: MessageSerializer,
+            400: OpenApiResponse(description="Adresse invalide ou déjà utilisée"),
+            502: OpenApiResponse(description="Échec d'envoi de l'e-mail"),
+        },
+    )
+    @transaction.atomic
+    def post(self, request):
+        serializer = DemandeChangementEmailSerializer(
+            data=request.data,
+            context={"request": request},
+        )
+        serializer.is_valid(raise_exception=True)
+        nouvelle_adresse = serializer.validated_data["email"]
+        token = secrets.token_urlsafe(32)
+        ChangementEmailEnAttente.objects.update_or_create(
+            utilisateur=request.user,
+            defaults={
+                "nouvelle_adresse": nouvelle_adresse,
+                "empreinte_jeton": empreinte_jeton_email(token),
+                "demande_le": timezone.now(),
+            },
+        )
+        try:
+            nombre = envoyer_confirmation_email(
+                request.user, nouvelle_adresse, token
+            )
+        except (smtplib.SMTPException, BadHeaderError, OSError) as exc:
+            logger.exception(
+                "Échec d'envoi du courriel de confirmation de changement d'adresse "
+                "(user %s)",
+                request.user.pk,
+            )
+            raise EchecEnvoiEmail(
+                "L'e-mail de confirmation n'a pas pu être envoyé. "
+                "Votre adresse actuelle est inchangée."
+            ) from exc
+        if nombre != 1:
+            raise EchecEnvoiEmail(
+                "L'e-mail de confirmation n'a pas pu être envoyé. "
+                "Votre adresse actuelle est inchangée."
+            )
+        journaliser(
+            request,
+            JournalAudit.Action.MODIFICATION,
+            utilisateur=request.user,
+            entite="Utilisateur",
+            id_cible=request.user.pk,
+            details={"evenement": "changement_email_demande"},
+        )
+        return Response(
+            {"detail": "Un lien de confirmation a été envoyé à la nouvelle adresse."},
+            status=status.HTTP_202_ACCEPTED,
+        )
+
+
+class ConfirmerChangementEmailView(APIView):
+    permission_classes = [AllowAny]
+    authentication_classes = []
+
+    @extend_schema(
+        tags=TAG,
+        summary="Confirmer une nouvelle adresse e-mail",
+        request=ConfirmerChangementEmailSerializer,
+        responses={
+            204: OpenApiResponse(description="Adresse e-mail confirmée"),
+            400: OpenApiResponse(description="Jeton invalide, expiré ou adresse déjà utilisée"),
+        },
+        auth=[],
+    )
+    @transaction.atomic
+    def post(self, request):
+        serializer = ConfirmerChangementEmailSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        empreinte = empreinte_jeton_email(serializer.validated_data["token"])
+        changement = (
+            ChangementEmailEnAttente.objects.select_for_update()
+            .filter(empreinte_jeton=empreinte)
+            .first()
+        )
+        if changement is None:
+            raise ValidationError(
+                {"token": ["Lien invalide, expiré ou déjà utilisé."]}
+            )
+        if changement.demande_le < timezone.now() - timedelta(
+            seconds=settings.EMAIL_CHANGE_TIMEOUT
+        ):
+            raise ValidationError({"token": ["Ce lien de confirmation a expiré."]})
+
+        utilisateur = Utilisateur.objects.select_for_update().get(
+            pk=changement.utilisateur_id
+        )
+        if Utilisateur.objects.filter(
+            email__iexact=changement.nouvelle_adresse
+        ).exclude(pk=utilisateur.pk).exists():
+            raise ValidationError(
+                {"email": ["Cette adresse e-mail est déjà associée à un compte."]}
+            )
+
+        utilisateur.email = changement.nouvelle_adresse
+        utilisateur.save(update_fields=["email"])
+        changement.delete()
+        journaliser(
+            request,
+            JournalAudit.Action.MODIFICATION,
+            utilisateur=utilisateur,
+            entite="Utilisateur",
+            id_cible=utilisateur.pk,
+            details={"evenement": "changement_email_confirme"},
+        )
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class SecuriteCompteView(APIView):
+    @extend_schema(
+        tags=TAG,
+        summary="Consulter les informations de sécurité du compte",
+        responses={
+            200: OpenApiResponse(
+                description=(
+                    "Date de création, dernière connexion et nombre de sessions "
+                    "de rafraîchissement encore valides."
+                )
+            )
+        },
+    )
+    def get(self, request):
+        sessions = OutstandingToken.objects.filter(
+            user=request.user,
+            expires_at__gt=timezone.now(),
+            blacklistedtoken__isnull=True,
+        )
+        return Response(
+            {
+                "compte_actif": request.user.is_active,
+                "date_inscription": request.user.date_joined,
+                "derniere_connexion": request.user.last_login,
+                "sessions_actives": sessions.count(),
+                "email_en_attente": ChangementEmailEnAttente.objects.filter(
+                    utilisateur=request.user,
+                    demande_le__gte=timezone.now()
+                    - timedelta(seconds=settings.EMAIL_CHANGE_TIMEOUT),
+                ).values_list("nouvelle_adresse", flat=True).first(),
+            }
+        )
+
+
+class RevoquerAutresSessionsView(APIView):
+    @extend_schema(
+        tags=TAG,
+        summary="Révoquer les autres sessions du compte",
+        description="Conserve la session qui effectue la demande et invalide les autres jetons de rafraîchissement.",
+        request=RevoquerAutresSessionsSerializer,
+        responses={
+            200: OpenApiResponse(description="Nombre de sessions révoquées"),
+            400: OpenApiResponse(description="Jeton invalide ou appartenant à un autre compte"),
+        },
+    )
+    @transaction.atomic
+    def post(self, request):
+        serializer = RevoquerAutresSessionsSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        try:
+            refresh = RefreshToken(serializer.validated_data["refresh"])
+        except TokenError as exc:
+            raise ValidationError(
+                {"refresh": ["Jeton invalide ou expiré."]}
+            ) from exc
+
+        if str(refresh.get(api_settings.USER_ID_CLAIM)) != str(request.user.pk):
+            raise ValidationError(
+                {"refresh": ["Ce jeton n'appartient pas à votre compte."]}
+            )
+        jti = refresh.get(api_settings.JTI_CLAIM)
+        if not OutstandingToken.objects.filter(
+            user=request.user,
+            jti=jti,
+            expires_at__gt=timezone.now(),
+        ).exists():
+            raise ValidationError(
+                {"refresh": ["La session actuelle n'est pas reconnue."]}
+            )
+
+        sessions = OutstandingToken.objects.filter(
+            user=request.user,
+            expires_at__gt=timezone.now(),
+            blacklistedtoken__isnull=True,
+        ).exclude(jti=jti)
+        revoquees = 0
+        for session in sessions:
+            BlacklistedToken.objects.get_or_create(token=session)
+            revoquees += 1
+        return Response({"sessions_revoquees": revoquees})
 
 
 class ChangePasswordView(APIView):

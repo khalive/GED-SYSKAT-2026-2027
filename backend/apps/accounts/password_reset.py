@@ -2,7 +2,7 @@ from urllib.parse import urlencode
 
 from django.conf import settings
 from django.contrib.auth.tokens import default_token_generator
-from django.core.mail import send_mail
+from django.core.mail import EmailMultiAlternatives
 from django.template.loader import render_to_string
 from django.utils.encoding import force_bytes
 from django.utils.http import urlsafe_base64_encode
@@ -23,17 +23,22 @@ def lien_reinitialisation(user):
 
 def envoyer_lien_reinitialisation(user):
     """Envoie le lien. Lève une exception si le serveur de messagerie échoue."""
-    corps = render_to_string(
+    texte = render_to_string(
         "accounts/password_reset_email.txt",
         {"user": user, "lien": lien_reinitialisation(user)},
     )
-    send_mail(
-        subject="Réinitialisation de votre mot de passe - GED ENG",
-        message=corps,
-        from_email=settings.DEFAULT_FROM_EMAIL,
-        recipient_list=[user.email],
-        fail_silently=False,
+    html = render_to_string(
+        "accounts/password_reset_email.html",
+        {"user": user, "lien": lien_reinitialisation(user)},
     )
+    message = EmailMultiAlternatives(
+        subject="Réinitialisation de votre mot de passe - GED ENG",
+        body=texte,
+        from_email=settings.DEFAULT_FROM_EMAIL,
+        to=[user.email],
+    )
+    message.attach_alternative(html, "text/html")
+    return message.send(fail_silently=False)
 
 
 def invalider_refresh_tokens(user):

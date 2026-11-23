@@ -9,10 +9,12 @@ import { NotificationService } from '../../core/services/notification.service';
 import { UtilisateursService } from '../../core/services/utilisateurs.service';
 import { appliquerErreursChamps, messageApi } from '../../core/utils/http-erreur';
 import { IconComponent } from '../../shared/icon/icon.component';
+import { TraductionPipe } from '../../shared/traduction.pipe';
+import { TraductionService } from '../../core/services/traduction.service';
 
 @Component({
   selector: 'app-utilisateurs',
-  imports: [IconComponent, ReactiveFormsModule],
+  imports: [IconComponent, ReactiveFormsModule, TraductionPipe],
   templateUrl: './utilisateurs.component.html',
   styleUrl: './utilisateurs.component.scss',
 })
@@ -21,6 +23,7 @@ export class UtilisateursComponent {
   private readonly auth = inject(AuthService);
   private readonly utilisateursService = inject(UtilisateursService);
   private readonly notifications = inject(NotificationService);
+  private readonly traductions = inject(TraductionService);
 
   protected readonly utilisateurs = signal<GestionUtilisateur[]>([]);
   protected readonly roles = signal<RoleSimple[]>([]);
@@ -74,7 +77,7 @@ export class UtilisateursComponent {
   }
 
   protected desactiver(utilisateur: GestionUtilisateur): void {
-    if (!window.confirm(`Désactiver le compte de ${utilisateur.username} ?`)) return;
+    if (!window.confirm(this.traductions.traduire('users.confirm.disable', { username: utilisateur.username }))) return;
     this.utilisateursService.desactiver(utilisateur.id).subscribe({
       next: () => {
         this.notifications.succes('Compte désactivé. Il reste consultable et peut être réactivé.');

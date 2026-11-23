@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="fr">
+  <body style="margin:0;padding:24px;background:#f4f6fb;font-family:Arial,sans-serif;color:#172033;">
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
+      <tr>
+        <td align="center">
+          <table role="presentation" width="100%" style="max-width:560px;background:#ffffff;border-radius:12px;padding:32px;">
+            <tr>
+              <td>
+                <h1 style="margin-top:0;font-size:22px;">Confirmez votre nouvelle adresse e-mail</h1>
+                <p>Bonjour {{ user.get_full_name|default:user.username }},</p>
+                <p>Une demande de changement d'adresse e-mail a été faite pour votre compte GED ENG.</p>
+                <p>Nouvelle adresse : <strong>{{ nouvelle_adresse }}</strong></p>
+                <p style="margin:28px 0;">
+                  <a href="{{ lien }}" style="display:inline-block;padding:12px 18px;border-radius:8px;background:#2a3fa8;color:#ffffff;text-decoration:none;font-weight:bold;">
+                    Confirmer cette adresse
+                  </a>
+                </p>
+                <p style="font-size:13px;color:#5f6b7a;">Le lien expire dans {{ validite_heures }} heure(s) et ne peut servir qu'une fois. Votre adresse actuelle reste inchangée jusqu'à la confirmation.</p>
+                <p style="font-size:13px;color:#5f6b7a;">Si vous n'êtes pas à l'origine de cette demande, ignorez ce message.</p>
+                <p>— GED ENG</p>
+              </td>
+            </tr>
+          </table>
+        </td>
+      </tr>
+    </table>
+  </body>
+</html>

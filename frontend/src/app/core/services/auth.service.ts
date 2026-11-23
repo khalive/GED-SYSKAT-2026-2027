@@ -1,7 +1,7 @@
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
-import { Observable, catchError, finalize, map, of, tap } from 'rxjs';
+import { Observable, catchError, finalize, map, of, tap, throwError } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import {
   ChangePasswordRequest,
@@ -10,7 +10,12 @@ import {
   LoginRequest,
   LoginResponse,
   RefreshResponse,
-  Utilisateur,MessageResponse, PasswordResetConfirmRequest , ProfilUpdateRequest
+  Utilisateur,
+  MessageResponse,
+  PasswordResetConfirmRequest,
+  ProfilUpdateRequest,
+  RevoquerSessionsResponse,
+  SecuriteCompte,
 } from '../models/auth.models';
 import { LangueService } from './langue.service';
 import { NotificationService } from './notification.service';
@@ -117,6 +122,30 @@ export class AuthService {
       .patch<Utilisateur>(`${this.base}/me/`, data)
       .pipe(tap((user) => this.definirUtilisateur(user)));
   }
+
+  demanderChangementEmail(email: string): Observable<MessageResponse> {
+    return this.http.post<MessageResponse>(`${this.base}/change-email/`, { email });
+  }
+
+  confirmerChangementEmail(token: string): Observable<void> {
+    return this.http.post<void>(`${this.base}/change-email/confirm/`, { token });
+  }
+
+  securiteCompte(): Observable<SecuriteCompte> {
+    return this.http.get<SecuriteCompte>(`${this.base}/security/`);
+  }
+
+  revoquerAutresSessions(): Observable<RevoquerSessionsResponse> {
+    const refresh = this._refreshToken();
+    if (!refresh) {
+      return throwError(() => new Error('Jeton de session absent.'));
+    }
+    return this.http.post<RevoquerSessionsResponse>(
+      `${this.base}/sessions/revoke-others/`,
+      { refresh },
+    );
+  }
+
   hasPermission(code: string): boolean {
     return this._user()?.permissions.includes(code) ?? false;
   }

@@ -1,51 +1,88 @@
 <div class="shell" [class.reduit]="reduit()" [class.mobile-ouvert]="mobileOuvert()">
-  <aside class="sidebar" aria-label="Navigation principale">
+  <aside class="sidebar" [attr.aria-label]="'shell.navigation' | t">
     <div class="marque">
       <span class="logo">G</span>
       <span class="libelle"><strong>GED ENG</strong><small>Archives numériques</small></span>
     </div>
 
     <nav>
-      <a class="nav-item" routerLink="/accueil" routerLinkActive="actif" title="Accueil" (click)="mobileOuvert.set(false)">
-        <app-icon name="home" /><span class="libelle">Accueil</span>
+      <a class="nav-item" routerLink="/accueil" routerLinkActive="actif" [title]="'shell.home' | t" (click)="mobileOuvert.set(false)">
+        <app-icon name="home" /><span class="libelle">{{ 'shell.home' | t }}</span>
       </a>
-      <a class="nav-item" routerLink="/profil" routerLinkActive="actif" title="Mon compte" (click)="mobileOuvert.set(false)">
-        <app-icon name="user" /><span class="libelle">Mon compte</span>
+      <a class="nav-item" routerLink="/profil" routerLinkActive="actif" [title]="'shell.my-account' | t" (click)="mobileOuvert.set(false)">
+        <app-icon name="user" /><span class="libelle">{{ 'shell.my-account' | t }}</span>
       </a>
       @if (peutGererComptes()) {
-        <a class="nav-item" routerLink="/utilisateurs" routerLinkActive="actif" title="Utilisateurs"
+        <a class="nav-item" routerLink="/utilisateurs" routerLinkActive="actif" [title]="'shell.users' | t"
            (click)="mobileOuvert.set(false)">
-          <app-icon name="users" /><span class="libelle">Utilisateurs</span>
+          <app-icon name="users" /><span class="libelle">{{ 'shell.users' | t }}</span>
         </a>
-        <a class="nav-item" routerLink="/roles" routerLinkActive="actif" title="Rôles et permissions"
+        <a class="nav-item" routerLink="/roles" routerLinkActive="actif" [title]="'shell.roles' | t"
            (click)="mobileOuvert.set(false)">
-          <app-icon name="key" /><span class="libelle">Rôles &amp; permissions</span>
+          <app-icon name="key" /><span class="libelle">{{ 'shell.roles-short' | t }}</span>
         </a>
       }
       @if (peutConsulterAudit()) {
-        <a class="nav-item" routerLink="/audit" routerLinkActive="actif" title="Journal d’audit"
+        <a class="nav-item" routerLink="/audit" routerLinkActive="actif" [title]="'shell.audit' | t"
            (click)="mobileOuvert.set(false)">
-          <app-icon name="archive" /><span class="libelle">Journal d’audit</span>
+          <app-icon name="archive" /><span class="libelle">{{ 'shell.audit' | t }}</span>
+        </a>
+      }
+      @if (peutConsulterDocuments()) {
+        <a class="nav-item" routerLink="/documents" routerLinkActive="actif" [title]="'shell.documents' | t"
+           (click)="mobileOuvert.set(false)">
+          <app-icon name="file" /><span class="libelle">{{ 'shell.documents' | t }}</span>
+        </a>
+      }
+      @if (peutConsulterTypes()) {
+        <a class="nav-item" routerLink="/documents/types" routerLinkActive="actif" [title]="'shell.document-types' | t"
+           (click)="mobileOuvert.set(false)">
+          <app-icon name="key" /><span class="libelle">{{ 'shell.document-types' | t }}</span>
+        </a>
+      }
+      @if (peutConsulterDossiers()) {
+        <a class="nav-item" routerLink="/documents/dossiers" routerLinkActive="actif" [title]="'shell.folders' | t"
+           (click)="mobileOuvert.set(false)">
+          <app-icon name="archive" /><span class="libelle">{{ 'shell.folders' | t }}</span>
+        </a>
+      }
+      @if (peutConsulterNumerisation()) {
+        <a class="nav-item" routerLink="/numerisation" routerLinkActive="actif" [title]="'shell.digitization' | t"
+           (click)="mobileOuvert.set(false)">
+          <app-icon name="scan" /><span class="libelle">{{ 'shell.digitization' | t }}</span>
         </a>
       }
       @if (auth.user()?.type_utilisateur === 'ancien_etudiant') {
-        <a class="nav-item" routerLink="/profil-etudiant" routerLinkActive="actif" title="Mon parcours étudiant"
+        <a class="nav-item" routerLink="/profil-etudiant" routerLinkActive="actif" [title]="'shell.student-journey' | t"
            (click)="mobileOuvert.set(false)">
-          <app-icon name="graduation-cap" /><span class="libelle">Mon parcours</span>
+          <app-icon name="graduation-cap" /><span class="libelle">{{ 'shell.student-journey-short' | t }}</span>
         </a>
       }
 
-      <p class="nav-titre libelle">Prochainement</p>
-      @for (m of bientot; track m.label) {
-      <span class="nav-item desactive" aria-disabled="true" [attr.title]="m.label + ' (bientôt)'">
-          <app-icon [name]="m.icone" /><span class="libelle">{{ m.label }}</span>
-        </span>
+      @if (peutConsulterDemandes()) {
+        <a class="nav-item" routerLink="/demandes" routerLinkActive="actif"
+           [title]="'shell.requests' | t" (click)="mobileOuvert.set(false)">
+          <app-icon name="inbox" /><span class="libelle">{{ 'shell.requests' | t }}</span>
+        </a>
       }
+      @if (peutConsulterConservation()) {
+        <a class="nav-item" routerLink="/conservation" routerLinkActive="actif"
+           [title]="'shell.conservation' | t" (click)="mobileOuvert.set(false)">
+          <app-icon name="archive" /><span class="libelle">{{ 'shell.conservation' | t }}</span>
+        </a>
+      }
+      @if (peutGererSauvegardes()) {
+        <a class="nav-item" routerLink="/systeme" routerLinkActive="actif"
+           [title]="'shell.backups' | t" (click)="mobileOuvert.set(false)">
+          <app-icon name="key" /><span class="libelle">{{ 'shell.backups' | t }}</span>
+        </a>
+      }
+
     </nav>
 
     <button type="button" class="reduire" (click)="basculerReduit()"
-            [attr.aria-label]="reduit() ? 'Développer le menu' : 'Réduire le menu'">
-      <app-icon name="panel-left" /><span class="libelle">Réduire</span>
+            [attr.aria-label]="(reduit() ? 'shell.expand-menu' : 'shell.collapse-menu') | t">
+      <app-icon name="panel-left" /><span class="libelle">{{ 'shell.collapse' | t }}</span>
     </button>
   </aside>
 
@@ -54,40 +91,43 @@
   }
 
   <header class="entete">
-    <button type="button" class="btn btn-icon burger" (click)="mobileOuvert.set(true)" aria-label="Ouvrir le menu">
+    <button type="button" class="btn btn-icon burger" (click)="mobileOuvert.set(true)" [attr.aria-label]="'shell.open-menu' | t">
       <app-icon name="menu" />
     </button>
     <span class="espace"></span>
 
-    <div class="langues" role="group" aria-label="Langue">
+    <div class="langues" role="group" [attr.aria-label]="'language.label' | t">
       <button type="button" [class.actif]="auth.user()?.langue === 'fr'" (click)="changerLangue('fr')">FR</button>
       <button type="button" [class.actif]="auth.user()?.langue === 'ar'" (click)="changerLangue('ar')">ع</button>
+      <button type="button" [class.actif]="auth.user()?.langue === 'en'" (click)="changerLangue('en')">EN</button>
     </div>
 
     <button type="button" class="btn btn-icon" (click)="theme.basculer()"
-            [attr.aria-label]="theme.theme() === 'dark' ? 'Passer en mode clair' : 'Passer en mode sombre'">
+            [attr.aria-label]="(theme.theme() === 'dark' ? 'theme.light' : 'theme.dark') | t">
       <app-icon [name]="theme.theme() === 'dark' ? 'sun' : 'moon'" />
     </button>
 
     <div class="menu-zone">
       <button type="button" class="btn btn-icon cloche" (click)="basculerMenu('notif', $event)"
-              [attr.aria-expanded]="menu() === 'notif'" aria-label="Notifications">
+              [attr.aria-expanded]="menu() === 'notif'" [attr.aria-label]="'shell.notifications' | t">
         <app-icon name="bell" />
         @if (notifs.nonLues() > 0) { <span class="compteur">{{ notifs.nonLues() }}</span> }
       </button>
       @if (menu() === 'notif') {
       <div class="panneau" (click)="$event.stopPropagation()">
         <div class="panneau-tete">
-          <strong>Notifications</strong>
-          <button type="button" class="lien" (click)="notifs.marquerToutesLues()">Tout marquer comme lu</button>
+          <strong>{{ 'shell.notifications' | t }}</strong>
+          <button type="button" class="lien" (click)="notifs.marquerToutesLues()">{{ 'shell.mark-all-read' | t }}</button>
         </div>
         @for (n of notifs.historique(); track n.id) {
-        <div class="notif" [class.non-lue]="!n.lue">
+        <div class="notif" [class.non-lue]="!n.lue" role="button" tabindex="0"
+             (click)="notifs.marquerLue(n)" (keydown.enter)="notifs.marquerLue(n)"
+             (keydown.space)="$event.preventDefault(); notifs.marquerLue(n)">
           <span class="point" [attr.data-type]="n.type"></span>
-          <div><span>{{ n.message }}</span><small>{{ n.date.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) }}</small></div>
+          <div><strong>{{ (n.sujet || n.message) | t }}</strong><span>{{ n.message | t }}</span><small>{{ n.date.toLocaleTimeString(auth.user()?.langue === 'ar' ? 'ar' : auth.user()?.langue === 'en' ? 'en-GB' : 'fr-FR', { hour: '2-digit', minute: '2-digit' }) }}</small></div>
         </div>
         } @empty {
-        <p class="vide">Aucune notification pour cette session.</p>
+        <p class="vide">{{ 'shell.no-notifications' | t }}</p>
         }
       </div>
       }
@@ -101,8 +141,8 @@
       </button>
       @if (menu() === 'user') {
       <div class="panneau court" (click)="$event.stopPropagation()">
-        <button type="button" class="item-menu" (click)="allerAuProfil()"><app-icon name="user" [size]="18" /> Modifier mon compte</button>
-        <button type="button" class="item-menu danger" (click)="auth.logout()"><app-icon name="logout" [size]="18" /> Se déconnecter</button>
+        <button type="button" class="item-menu" (click)="allerAuProfil()"><app-icon name="user" [size]="18" /> {{ 'shell.edit-account' | t }}</button>
+        <button type="button" class="item-menu danger" (click)="auth.logout()"><app-icon name="logout" [size]="18" /> {{ 'shell.logout' | t }}</button>
       </div>
       }
     </div>
@@ -111,7 +151,13 @@
   <main class="contenu"><router-outlet /></main>
 
   <footer class="pied">
-    <span>© {{ annee }} École Nationale de Gestion, Mauritanie</span>
-    <span>GED v1.0</span>
+    <span>© {{ annee }} {{ 'shell.footer' | t }}</span>
+    <nav class="liens-pied" [attr.aria-label]="'footer.navigation' | t">
+      <a routerLink="/aide" fragment="guide">{{ 'footer.help' | t }}</a>
+      <a routerLink="/aide" fragment="faq">{{ 'footer.faq' | t }}</a>
+      <a routerLink="/aide" fragment="contact">{{ 'footer.contact' | t }}</a>
+      <a routerLink="/aide" fragment="about">{{ 'footer.about' | t }}</a>
+    </nav>
+    <span>{{ 'shell.version' | t }}</span>
   </footer>
 </div>

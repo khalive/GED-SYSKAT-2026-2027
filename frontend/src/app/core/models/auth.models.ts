@@ -1,4 +1,4 @@
-export type Langue = 'fr' | 'ar';
+export type Langue = 'fr' | 'ar' | 'en';
 
 export interface RoleSimple {
   id: number;
@@ -72,6 +72,18 @@ export interface ProfilUpdateRequest {
   last_name?: string;
   telephone?: string;
   langue?: Langue;
+}
+
+export interface SecuriteCompte {
+  compte_actif: boolean;
+  date_inscription: string;
+  derniere_connexion: string | null;
+  sessions_actives: number;
+  email_en_attente: string | null;
+}
+
+export interface RevoquerSessionsResponse {
+  sessions_revoquees: number;
 }
 
 export const LIBELLES_TYPE: Record<string, string> = {

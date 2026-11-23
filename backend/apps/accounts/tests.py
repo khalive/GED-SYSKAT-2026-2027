@@ -1,6 +1,8 @@
 import re
+import smtplib
 from datetime import datetime, timedelta
 from unittest.mock import patch
+from urllib.parse import parse_qs, urlsplit
 
 from django.conf import settings
 from django.contrib.auth.tokens import default_token_generator
@@ -11,8 +13,16 @@ from django.urls import reverse
 from django.utils.encoding import force_bytes
 from django.utils.http import urlsafe_base64_encode
 from rest_framework.test import APITestCase
+from rest_framework_simplejwt.token_blacklist.models import BlacklistedToken
 
-from .models import AncienEtudiant, JournalAudit, Permission, Role, Utilisateur
+from .models import (
+    AncienEtudiant,
+    ChangementEmailEnAttente,
+    JournalAudit,
+    Permission,
+    Role,
+    Utilisateur,
+)
 from apps.conservation.models import BordereauElimination, LigneBordereau
 from apps.documents.models import Document, Dossier, TypeDocument
 from apps.workflow.models import DemandeDuplicata, DocumentGenere
@@ -22,15 +32,18 @@ MDP = "MotDePasse123!"
 
 class AuthAPITests(APITestCase):
     def setUp(self):
+        cache.clear()
         self.user = Utilisateur.objects.create_user(
             username="fatima", email="fatima@eng.mr", password=MDP,
             type_utilisateur="archiviste",
         )
-        perm = Permission.objects.create(
-            code="document.consulter", ressource="document", action="consulter"
+        perm, _ = Permission.objects.get_or_create(
+            code="document.consulter",
+            defaults={"ressource": "document", "action": "consulter"},
         )
         role, _ = Role.objects.get_or_create(
-            code="archiviste", defaults={"libelle": "Archiviste"}
+            code="archiviste-auth-test",
+            defaults={"libelle": "Archiviste test"},
         )
         role.permissions.add(perm)
         self.user.roles.add(role)
@@ -51,14 +64,7 @@ class AuthAPITests(APITestCase):
         self.assertIn("refresh", r.data)
         self.assertEqual(
             r.data["user"]["permissions"],
-            [
-                "conservation.gerer",
-                "document.consulter",
-                "documents.classer",
-                "eliminations.etablir",
-                "eliminations.executer",
-                "emplacements.gerer",
-            ],
+            ["document.consulter"],
         )
 
     def test_login_mauvais_mot_de_passe(self):
@@ -90,6 +96,143 @@ class AuthAPITests(APITestCase):
         r = self.client.patch(reverse("auth-me"), {"langue": "ar"}, format="json")
         self.assertEqual(r.status_code, 200)
         self.assertEqual(r.data["langue"], "ar")
+
+    def test_telephone_invalide_est_refuse_et_non_enregistre(self):
+        self.authentifier()
+        response = self.client.patch(
+            reverse("auth-me"),
+            {"telephone": "222ABC"},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 400)
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.telephone, "")
+
+    def test_telephone_valide_est_enregistre(self):
+        self.authentifier()
+        response = self.client.patch(
+            reverse("auth-me"),
+            {"telephone": "+222 45 12-34"},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["telephone"], "+222 45 12-34")
+
+    def test_changement_email_attend_confirmation_et_est_a_usage_unique(self):
+        self.authentifier()
+        nouvelle_adresse = "fatima.nouveau@example.org"
+
+        response = self.client.post(
+            reverse("auth-change-email"),
+            {"email": nouvelle_adresse},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 202)
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.email, "fatima@eng.mr")
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(mail.outbox[0].to, [nouvelle_adresse])
+        self.assertEqual(len(mail.outbox[0].alternatives), 1)
+        lien = re.search(
+            r"http\S*confirmer-changement-email\?token=\S+",
+            mail.outbox[0].body,
+        ).group(0)
+        token = parse_qs(urlsplit(lien).query)["token"][0]
+
+        confirmation = self.client.post(
+            reverse("auth-change-email-confirm"),
+            {"token": token},
+            format="json",
+        )
+        self.assertEqual(confirmation.status_code, 204)
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.email, nouvelle_adresse)
+        self.assertFalse(
+            ChangementEmailEnAttente.objects.filter(utilisateur=self.user).exists()
+        )
+        reutilisation = self.client.post(
+            reverse("auth-change-email-confirm"),
+            {"token": token},
+            format="json",
+        )
+        self.assertEqual(reutilisation.status_code, 400)
+
+    def test_echec_envoi_email_annule_la_demande_et_garde_ancienne_adresse(self):
+        self.authentifier()
+        with patch(
+            "apps.accounts.views.envoyer_confirmation_email",
+            side_effect=smtplib.SMTPException("SMTP indisponible"),
+        ):
+            response = self.client.post(
+                reverse("auth-change-email"),
+                {"email": "fatima.nouveau@example.org"},
+                format="json",
+            )
+
+        self.assertEqual(response.status_code, 502)
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.email, "fatima@eng.mr")
+        self.assertFalse(
+            ChangementEmailEnAttente.objects.filter(utilisateur=self.user).exists()
+        )
+
+    def test_changement_email_refuse_adresse_deja_attribuee(self):
+        Utilisateur.objects.create_user(
+            username="autre-email",
+            email="autre@example.org",
+            password=MDP,
+        )
+        self.authentifier()
+        response = self.client.post(
+            reverse("auth-change-email"),
+            {"email": "AUTRE@example.org"},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(len(mail.outbox), 0)
+
+    def test_infos_securite_et_revoquer_autres_sessions(self):
+        premiere_connexion = self.login().data
+        seconde_connexion = self.login().data
+        premiere_session = premiere_connexion["refresh"]
+        session_courante = seconde_connexion["refresh"]
+        self.client.credentials(
+            HTTP_AUTHORIZATION=f"Bearer {seconde_connexion['access']}"
+        )
+
+        securite = self.client.get(reverse("auth-security"))
+        self.assertEqual(securite.status_code, 200)
+        self.assertTrue(securite.data["compte_actif"])
+        self.assertEqual(securite.data["sessions_actives"], 2)
+
+        reponse = self.client.post(
+            reverse("auth-revoke-other-sessions"),
+            {"refresh": session_courante},
+            format="json",
+        )
+        self.assertEqual(reponse.status_code, 200)
+        self.assertEqual(reponse.data["sessions_revoquees"], 1)
+        self.assertEqual(
+            self.client.post(
+                reverse("auth-refresh"),
+                {"refresh": premiere_session},
+                format="json",
+            ).status_code,
+            401,
+        )
+        self.assertEqual(
+            self.client.post(
+                reverse("auth-refresh"),
+                {"refresh": session_courante},
+                format="json",
+            ).status_code,
+            200,
+        )
+        self.assertEqual(
+            BlacklistedToken.objects.filter(token__user=self.user).count(),
+            1,
+        )
 
     def test_changement_mot_de_passe_ancien_faux(self):
         self.authentifier()
@@ -255,6 +398,9 @@ class PasswordResetAPITests(APITestCase):
         self.assertIn("uid=", lien)
         self.assertIn("&token=", lien)
         self.assertNotIn("&amp;", corps)
+        self.assertEqual(len(mail.outbox[0].alternatives), 1)
+        contenu_html = mail.outbox[0].alternatives[0][0]
+        self.assertIn("Choisir un nouveau mot de passe", contenu_html)
 
     def test_email_inconnu_meme_reponse_et_aucun_email(self):
         inconnu = self.demander("inconnu@eng.mr")

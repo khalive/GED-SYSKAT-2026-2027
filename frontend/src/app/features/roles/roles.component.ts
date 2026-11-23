@@ -11,10 +11,12 @@ import { NotificationService } from '../../core/services/notification.service';
 import { RolesService } from '../../core/services/roles.service';
 import { messageApi } from '../../core/utils/http-erreur';
 import { IconComponent } from '../../shared/icon/icon.component';
+import { TraductionPipe } from '../../shared/traduction.pipe';
+import { TraductionService } from '../../core/services/traduction.service';
 
 @Component({
   selector: 'app-roles',
-  imports: [ReactiveFormsModule, IconComponent],
+  imports: [ReactiveFormsModule, IconComponent, TraductionPipe],
   templateUrl: './roles.component.html',
   styleUrl: './roles.component.scss',
 })
@@ -22,6 +24,7 @@ export class RolesComponent {
   private readonly fb = inject(NonNullableFormBuilder);
   private readonly service = inject(RolesService);
   private readonly notifications = inject(NotificationService);
+  private readonly traductions = inject(TraductionService);
 
   protected readonly roles = signal<RoleGestion[]>([]);
   protected readonly permissions = signal<PermissionMetier[]>([]);
@@ -104,7 +107,7 @@ export class RolesComponent {
   }
 
   protected supprimerRole(role: RoleGestion): void {
-    if (!window.confirm(`Supprimer le rôle « ${role.libelle} » ?`)) return;
+    if (!window.confirm(this.traductions.traduire('roles.confirm.delete-role', { role: role.libelle }))) return;
     this.service.supprimerRole(role.id).subscribe({
       next: () => {
         this.notifications.succes('Rôle supprimé.');
@@ -152,7 +155,7 @@ export class RolesComponent {
   }
 
   protected supprimerPermission(permission: PermissionMetier): void {
-    if (!window.confirm(`Supprimer la permission « ${permission.code} » ?`)) return;
+    if (!window.confirm(this.traductions.traduire('roles.confirm.delete-permission', { permission: permission.code }))) return;
     this.service.supprimerPermission(permission.id).subscribe({
       next: () => {
         this.notifications.succes('Permission supprimée.');

@@ -92,7 +92,10 @@ class BordereauElimination(models.Model):
     def __str__(self):
         return f"Bordereau {self.numero}"
 
+    @transaction.atomic
     def valider(self, utilisateur):
+        from apps.documents.models import Document
+
         if not utilisateur.a_role("direction") or utilisateur.a_role("administrateur"):
             raise PermissionDenied(
                 "Seule la Direction peut valider un bordereau d'élimination."
@@ -103,8 +106,18 @@ class BordereauElimination(models.Model):
             )
         if self.statut != self.Statut.BROUILLON:
             raise ValueError("Seul un bordereau en brouillon peut être validé.")
-        if not self.lignes.exists():
+        ids = list(self.lignes.values_list("document_id", flat=True))
+        if not ids:
             raise ValueError("Un bordereau doit contenir au moins un document.")
+        documents = list(
+            Document.objects.select_for_update().filter(pk__in=ids)
+        )
+        if len(documents) != len(ids):
+            raise ValueError("Le bordereau contient un document inexistant.")
+        if any(document.statut != Document.Statut.A_ELIMINER for document in documents):
+            raise ValueError(
+                "Tous les documents doivent encore être marqués « à éliminer »."
+            )
         self.statut = self.Statut.VALIDE
         self.save(update_fields=["statut"])
 
@@ -129,7 +142,16 @@ class BordereauElimination(models.Model):
             )
         if self.statut != self.Statut.VALIDE:
             raise ValueError("Le bordereau doit être validé avant exécution.")
-        ids = self.lignes.values_list("document_id", flat=True)
+        ids = list(self.lignes.values_list("document_id", flat=True))
+        documents = list(
+            Document.objects.select_for_update().filter(pk__in=ids)
+        )
+        if not ids or len(documents) != len(ids):
+            raise ValueError("Le bordereau doit contenir des documents existants.")
+        if any(document.statut != Document.Statut.A_ELIMINER for document in documents):
+            raise ValueError(
+                "Tous les documents doivent encore être marqués « à éliminer »."
+            )
         Document.objects.filter(pk__in=ids).update(statut=Document.Statut.ELIMINE)
         self.statut = self.Statut.EXECUTE
         self.save(update_fields=["statut"])

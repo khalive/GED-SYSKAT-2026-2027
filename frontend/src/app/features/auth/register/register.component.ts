@@ -4,10 +4,13 @@ import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angula
 import { RouterLink } from '@angular/router';
 
 import { AuthService } from '../../../core/services/auth.service';
+import { NotificationService } from '../../../core/services/notification.service';
+import { TraductionService } from '../../../core/services/traduction.service';
 import { appliquerErreursChamps, messageApi } from '../../../core/utils/http-erreur';
 import { correspondance } from '../../../core/utils/validators';
 import { IconComponent } from '../../../shared/icon/icon.component';
 import { PasswordFieldComponent } from '../../../shared/password-field/password-field.component';
+import { TraductionPipe } from '../../../shared/traduction.pipe';
 import { AuthLayoutComponent } from '../auth-layout/auth-layout.component';
 
 @Component({
@@ -18,6 +21,7 @@ import { AuthLayoutComponent } from '../auth-layout/auth-layout.component';
     IconComponent,
     PasswordFieldComponent,
     AuthLayoutComponent,
+    TraductionPipe,
   ],
   templateUrl: './register.component.html',
   styleUrl: './register.component.scss',
@@ -25,6 +29,8 @@ import { AuthLayoutComponent } from '../auth-layout/auth-layout.component';
 export class RegisterComponent {
   private readonly fb = inject(NonNullableFormBuilder);
   private readonly auth = inject(AuthService);
+  private readonly notifications = inject(NotificationService);
+  private readonly traductions = inject(TraductionService);
 
   protected readonly envoi = signal(false);
   protected readonly erreur = signal<string | null>(null);
@@ -56,6 +62,7 @@ export class RegisterComponent {
       next: (reponse) => {
         this.envoi.set(false);
         this.confirmation.set(reponse.detail);
+        this.notifications.confirmation(this.traductions.traduire('auth.register.sent'));
       },
       error: (err: HttpErrorResponse) => {
         this.envoi.set(false);

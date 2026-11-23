@@ -183,6 +183,45 @@ SPECTACULAR_SETTINGS = {
     "SERVE_INCLUDE_SCHEMA": False,
     "COMPONENT_SPLIT_REQUEST": True,
     "SWAGGER_UI_SETTINGS": {"persistAuthorization": True},
+    "ENUM_NAME_OVERRIDES": {
+        "UtilisateurLangueEnum": [
+            ("fr", "Français"),
+            ("ar", "العربية"),
+            ("en", "English"),
+        ],
+        "DocumentLangueEnum": [
+            ("fr", "Français"),
+            ("ar", "Arabe"),
+            ("fr-ar", "Bilingue"),
+        ],
+        "TacheOCRLangueEnum": [
+            ("fra", "Français"),
+            ("ara", "Arabe"),
+            ("ara+fra", "Arabe + Français"),
+        ],
+        "DocumentStatutEnum": [
+            ("brouillon", "Brouillon"),
+            ("en_indexation", "En indexation"),
+            ("en_controle", "En contrôle"),
+            ("valide", "Validé"),
+            ("archive", "Archivé"),
+            ("a_eliminer", "À éliminer"),
+            ("elimine", "Éliminé"),
+        ],
+        "LotNumerisationStatutEnum": [
+            ("cree", "Créé"),
+            ("en_cours", "En cours"),
+            ("en_controle", "En contrôle"),
+            ("valide", "Validé"),
+            ("rejete", "Rejeté"),
+        ],
+        "TacheOCRStatutEnum": [
+            ("en_attente", "En attente"),
+            ("en_cours", "En cours"),
+            ("terminee", "Terminée"),
+            ("echec", "Échec"),
+        ],
+    },
 }
 
 # --- Fichiers médias (documents numérisés) ---
@@ -192,6 +231,7 @@ MEDIA_ROOT = BASE_DIR / "media"
 # --- Réinitialisation du mot de passe ---
 # Durée de validité du lien envoyé par e-mail (secondes).
 PASSWORD_RESET_TIMEOUT = config("PASSWORD_RESET_TIMEOUT", default=3600, cast=int)
+EMAIL_CHANGE_TIMEOUT = config("EMAIL_CHANGE_TIMEOUT", default=86400, cast=int)
 FRONTEND_URL = config("FRONTEND_URL", default="http://localhost:4200")
 
 # --- E-mail ---
@@ -208,4 +248,7 @@ EMAIL_HOST_PASSWORD = config("EMAIL_HOST_PASSWORD", default="")
 EMAIL_USE_TLS = config("EMAIL_USE_TLS", default=True, cast=bool)
 EMAIL_USE_SSL = config("EMAIL_USE_SSL", default=False, cast=bool)
 EMAIL_TIMEOUT = config("EMAIL_TIMEOUT", default=20, cast=int)
-DEFAULT_FROM_EMAIL = config("DEFAULT_FROM_EMAIL", default="GED ENG <noreply@eng.mr>")
+DEFAULT_FROM_EMAIL = config(
+    "DEFAULT_FROM_EMAIL",
+    default=f"GED ENG <{EMAIL_HOST_USER}>" if EMAIL_HOST_USER else "GED ENG <noreply@eng.mr>",
+)

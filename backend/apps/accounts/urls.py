@@ -3,6 +3,8 @@ from rest_framework.routers import DefaultRouter
 
 from .views import (
     ChangePasswordView,
+    ChangementEmailView,
+    ConfirmerChangementEmailView,
     InscriptionView,
     InscriptionAncienEtudiantView,
     JournalAuditViewSet,
@@ -12,6 +14,8 @@ from .views import (
     PasswordResetConfirmView,
     PasswordResetRequestView,
     RefreshView,
+    RevoquerAutresSessionsView,
+    SecuriteCompteView,
     PermissionViewSet,
     ProfilAncienEtudiantView,
     RoleViewSet,
@@ -41,6 +45,18 @@ urlpatterns = [
     path("auth/refresh/", RefreshView.as_view(), name="auth-refresh"),
     path("auth/logout/", LogoutView.as_view(), name="auth-logout"),
     path("auth/me/", MeView.as_view(), name="auth-me"),
+    path("auth/change-email/", ChangementEmailView.as_view(), name="auth-change-email"),
+    path(
+        "auth/change-email/confirm/",
+        ConfirmerChangementEmailView.as_view(),
+        name="auth-change-email-confirm",
+    ),
+    path("auth/security/", SecuriteCompteView.as_view(), name="auth-security"),
+    path(
+        "auth/sessions/revoke-others/",
+        RevoquerAutresSessionsView.as_view(),
+        name="auth-revoke-other-sessions",
+    ),
     path("auth/change-password/", ChangePasswordView.as_view(), name="auth-change-password"),
     path("auth/password-reset/", PasswordResetRequestView.as_view(), name="auth-password-reset"),
     path(

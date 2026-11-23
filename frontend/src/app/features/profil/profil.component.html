@@ -1,6 +1,6 @@
 <div class="page">
-  <h1 class="titre">Mon compte</h1>
-  <p class="sous-titre">Modifiez vos informations personnelles et sécurisez votre accès.</p>
+  <h1 class="titre">{{ 'profile.title' | t }}</h1>
+  <p class="sous-titre">{{ 'profile.description' | t }}</p>
 
   @if (user(); as u) {
   <section class="card identite">
@@ -9,7 +9,7 @@
       <h2>{{ u.first_name }} {{ u.last_name }}</h2>
       <p class="muted">{{ '@' + u.username }} · {{ u.email }}</p>
       <div class="chips">
-        <span class="chip">{{ typeLibelle() }}</span>
+        <span class="chip">{{ typeLibelle() | t }}</span>
         @for (r of u.roles; track r.id) { <span class="chip chip-neutre">{{ r.libelle }}</span> }
       </div>
     </div>
@@ -17,75 +17,149 @@
 
   @if (u.profil_etudiant; as e) {
   <section class="card bloc">
-    <h2 class="card-titre">Profil étudiant</h2>
+    <h2 class="card-titre">{{ 'profile.student' | t }}</h2>
     <dl class="liste">
-      <div><dt>Matricule</dt><dd>{{ e.matricule }}</dd></div>
-      <div><dt>Filière</dt><dd>{{ e.filiere }}</dd></div>
-      <div><dt>Promotion</dt><dd>{{ e.annee_promotion }}</dd></div>
+      <div><dt>{{ 'profile.registration-number' | t }}</dt><dd>{{ e.matricule }}</dd></div>
+      <div><dt>{{ 'profile.major' | t }}</dt><dd>{{ e.filiere }}</dd></div>
+      <div><dt>{{ 'profile.cohort' | t }}</dt><dd>{{ e.annee_promotion }}</dd></div>
     </dl>
   </section>
   }
 
+  <section class="card bloc">
+    <h2 class="card-titre">{{ 'profile.email-title' | t }}</h2>
+    <p class="muted marge">{{ 'profile.email-guidance' | t }}</p>
+    <p><strong>{{ 'profile.current-email' | t }} :</strong> {{ u.email }}</p>
+    @if (emailEnAttente(); as adresse) {
+      <p class="confirmation-en-attente" role="status" aria-live="polite">
+        {{ 'profile.email-pending' | t }} <strong>{{ adresse }}</strong>
+      </p>
+    }
+    <form [formGroup]="formEmail" (ngSubmit)="demanderChangementEmail()" novalidate>
+      <div class="field">
+        <label for="nouvel-email">{{ 'profile.new-email' | t }}</label>
+        <div class="input-wrap">
+          <app-icon class="lead" name="mail" [size]="18" />
+          <input id="nouvel-email" type="email" formControlName="email" autocomplete="email" maxlength="254"
+                 [attr.aria-describedby]="formEmail.controls.email.invalid && formEmail.controls.email.touched ? 'email-erreur' : 'email-aide'" />
+        </div>
+        <small id="email-aide" class="aide-champ">{{ 'profile.email-help' | t }}</small>
+        @if (formEmail.controls.email.touched && formEmail.controls.email.errors?.['required']) {
+          <small id="email-erreur" class="erreur-champ" role="alert">{{ 'profile.email-required' | t }}</small>
+        } @else if (formEmail.controls.email.touched && formEmail.controls.email.errors?.['email']) {
+          <small id="email-erreur" class="erreur-champ" role="alert">{{ 'auth.email.invalid' | t }}</small>
+        } @else if (formEmail.controls.email.errors?.['maxlength']) {
+          <small id="email-erreur" class="erreur-champ" role="alert">{{ 'profile.email-too-long' | t }}</small>
+        } @else if (formEmail.controls.email.errors?.['serveur']) {
+          <small id="email-erreur" class="erreur-champ" role="alert">{{ formEmail.controls.email.errors?.['serveur'] }}</small>
+        }
+      </div>
+      <button type="submit" class="btn btn-primary" [disabled]="envoiChangementEmail()">
+        {{ (envoiChangementEmail() ? 'profile.email-sending' : 'profile.email-submit') | t }}
+      </button>
+    </form>
+  </section>
+
   <div class="colonnes">
     <section class="card">
-      <h2 class="card-titre">Informations personnelles</h2>
-      <p class="muted marge">L'identifiant et l'adresse e-mail ne peuvent pas être modifiés ici.</p>
+      <h2 class="card-titre">{{ 'profile.personal-info' | t }}</h2>
+      <p class="muted marge">{{ 'profile.username-fixed' | t }}</p>
 
       <form [formGroup]="formProfil" (ngSubmit)="enregistrerProfil()" novalidate>
         <div class="deux-champs">
           <div class="field">
-            <label for="first_name">Prénom</label>
-            <div class="input-wrap"><input id="first_name" class="sans-icone" formControlName="first_name" autocomplete="given-name" /></div>
+            <label for="first_name">{{ 'auth.first-name' | t }}</label>
+            <div class="input-wrap"><input id="first_name" class="sans-icone" formControlName="first_name" autocomplete="given-name" maxlength="150" /></div>
+            @if (formProfil.controls.first_name.errors?.['maxlength']) {
+              <small class="erreur-champ" role="alert">{{ 'profile.name-too-long' | t }}</small>
+            }
           </div>
           <div class="field">
-            <label for="last_name">Nom</label>
-            <div class="input-wrap"><input id="last_name" class="sans-icone" formControlName="last_name" autocomplete="family-name" /></div>
+            <label for="last_name">{{ 'auth.last-name' | t }}</label>
+            <div class="input-wrap"><input id="last_name" class="sans-icone" formControlName="last_name" autocomplete="family-name" maxlength="150" /></div>
+            @if (formProfil.controls.last_name.errors?.['maxlength']) {
+              <small class="erreur-champ" role="alert">{{ 'profile.name-too-long' | t }}</small>
+            }
           </div>
         </div>
 
         <div class="field">
-          <label for="telephone">Téléphone</label>
+          <label for="telephone">{{ 'profile.phone' | t }}</label>
           <div class="input-wrap">
             <app-icon class="lead" name="phone" [size]="18" />
-            <input id="telephone" type="tel" formControlName="telephone" autocomplete="tel" placeholder="+222 ..." />
+            <input id="telephone" type="tel" formControlName="telephone" autocomplete="tel" maxlength="20" placeholder="+222 ..." />
           </div>
-          @if (formProfil.controls.telephone.invalid) {
-          <small class="erreur-champ" role="alert">Numéro invalide (chiffres, espaces, + et tirets uniquement).</small>
+          <small class="aide-champ">{{ 'profile.phone-help' | t }}</small>
+          @if (formProfil.controls.telephone.touched && formProfil.controls.telephone.invalid) {
+          <small class="erreur-champ" role="alert">{{ 'profile.phone-invalid' | t }}</small>
           }
         </div>
 
         <fieldset class="field segment">
-          <legend>Langue de l'interface</legend>
-          <label><input type="radio" formControlName="langue" value="fr" /><span>Français</span></label>
-          <label><input type="radio" formControlName="langue" value="ar" /><span>العربية</span></label>
+          <legend>{{ 'profile.language' | t }}</legend>
+          <label><input type="radio" formControlName="langue" value="fr" /><span>{{ 'language.fr' | t }}</span></label>
+          <label><input type="radio" formControlName="langue" value="ar" /><span>{{ 'language.ar' | t }}</span></label>
+          <label><input type="radio" formControlName="langue" value="en" /><span>{{ 'language.en' | t }}</span></label>
         </fieldset>
 
         <button type="submit" class="btn btn-primary" [disabled]="enregistrement() || formProfil.pristine">
-          {{ enregistrement() ? 'Enregistrement...' : 'Enregistrer les modifications' }}
+          {{ (enregistrement() ? 'profile.saving' : 'profile.save') | t }}
         </button>
       </form>
     </section>
 
     <section class="card">
-      <h2 class="card-titre">Mot de passe</h2>
-      <p class="muted marge">Utilisez un mot de passe unique de 8 caractères minimum.</p>
+      <h2 class="card-titre">{{ 'profile.password' | t }}</h2>
+      <p class="muted marge">{{ 'profile.password-guidance' | t }}</p>
 
       <form [formGroup]="formMdp" (ngSubmit)="changerMotDePasse()" novalidate>
-        <app-password-field id="ancien" label="Mot de passe actuel" [control]="formMdp.controls.ancien" />
-        <app-password-field id="nouveau" label="Nouveau mot de passe" autocomplete="new-password"
+        <app-password-field id="ancien" [label]="'profile.current-password' | t" [control]="formMdp.controls.ancien" />
+        <app-password-field id="nouveau" [label]="'profile.new-password' | t" autocomplete="new-password"
                             [control]="formMdp.controls.nouveau" [force]="true" />
-        <app-password-field id="confirmation" label="Confirmer le nouveau mot de passe" autocomplete="new-password"
+        <app-password-field id="confirmation" [label]="'profile.confirm-new-password' | t" autocomplete="new-password"
                             [control]="formMdp.controls.confirmation" />
 
         @if (formMdp.errors?.['correspondance'] && formMdp.controls.confirmation.touched) {
-        <small class="erreur-champ" role="alert">Les deux mots de passe ne correspondent pas.</small>
+        <small class="erreur-champ" role="alert">{{ 'profile.password-mismatch' | t }}</small>
         }
 
         <button type="submit" class="btn btn-primary" [disabled]="changement()">
-          {{ changement() ? 'Modification...' : 'Changer le mot de passe' }}
+          {{ (changement() ? 'profile.changing-password' : 'profile.change-password') | t }}
         </button>
       </form>
     </section>
   </div>
+
+  <section class="card bloc securite">
+    <h2 class="card-titre">{{ 'profile.security-title' | t }}</h2>
+    <p class="muted marge">{{ 'profile.security-guidance' | t }}</p>
+    @if (chargementSecurite()) {
+      <p class="muted">{{ 'profile.security-loading' | t }}</p>
+    } @else if (securite(); as info) {
+      <dl class="liste securite-liste">
+        <div>
+          <dt>{{ 'profile.account-status' | t }}</dt>
+          <dd>{{ (info.compte_actif ? 'profile.account-active' : 'profile.account-inactive') | t }}</dd>
+        </div>
+        <div>
+          <dt>{{ 'profile.account-created' | t }}</dt>
+          <dd>{{ info.date_inscription | date:'medium' }}</dd>
+        </div>
+        <div>
+          <dt>{{ 'profile.last-login' | t }}</dt>
+          <dd>{{ info.derniere_connexion ? (info.derniere_connexion | date:'medium') : ('profile.never-login' | t) }}</dd>
+        </div>
+        <div>
+          <dt>{{ 'profile.active-sessions' | t }}</dt>
+          <dd>{{ info.sessions_actives }}</dd>
+        </div>
+      </dl>
+      <small class="aide-champ">{{ 'profile.sessions-note' | t }}</small>
+      <button type="button" class="btn btn-secondary" (click)="revoquerAutresSessions()"
+              [disabled]="revoquerSessions() || info.sessions_actives <= 1">
+        {{ (revoquerSessions() ? 'profile.revoking-sessions' : 'profile.revoke-sessions') | t }}
+      </button>
+    }
+  </section>
   }
 </div>

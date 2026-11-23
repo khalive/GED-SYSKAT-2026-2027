@@ -54,6 +54,10 @@ ng e2e
 
 Angular CLI does not come with an end-to-end testing framework by default. You can choose one that suits your needs.
 
+## Interface language
+
+French and Arabic strings belong in `src/app/core/i18n/dictionnaire.ts`, with a stable key and both `fr` and `ar` values. English values belong in `DICTIONNAIRE_EN` in the same file. In templates, display strings with the standalone `t` pipe (for example, `{{ 'auth.login.submit' | t }}`). Use `TraductionService.traduire` in TypeScript. `LangueService` persists the selected language and updates the document language and writing direction (`ltr` for French/English and `rtl` for Arabic). Add new interface text to all three dictionaries; keep user-provided labels and identifiers unchanged. The authenticated shell footer links to the in-app help center at `/aide`.
+
 ## Additional Resources
 
 For more information on using the Angular CLI, including detailed command references, visit the [Angular CLI Overview and Command Reference](https://angular.dev/tools/cli) page.

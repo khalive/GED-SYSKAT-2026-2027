@@ -19,7 +19,8 @@ const estRouteAuthPublique = (url: string) =>
   url.includes('/auth/login/') ||
   url.includes('/auth/register/') ||
   url.includes('/auth/refresh/') ||
-  url.includes('/auth/password-reset/');
+  url.includes('/auth/password-reset/') ||
+  url.includes('/auth/change-email/confirm/');
 
 export const authInterceptor: HttpInterceptorFn = (req, next) => {
   const auth = inject(AuthService);

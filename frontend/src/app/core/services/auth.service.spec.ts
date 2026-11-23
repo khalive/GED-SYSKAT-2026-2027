@@ -46,6 +46,42 @@ describe('AuthService', () => {
     expect(completed).toBe(true);
   });
 
+  it('requests and confirms an email change through the dedicated endpoints', () => {
+    service.demanderChangementEmail('nadia.new@example.org').subscribe();
+    const demande = http.expectOne('/api/auth/change-email/');
+    expect(demande.request.method).toBe('POST');
+    expect(demande.request.body).toEqual({ email: 'nadia.new@example.org' });
+    demande.flush(
+      { detail: 'Confirmation sent.' },
+      { status: 202, statusText: 'Accepted' },
+    );
+
+    service.confirmerChangementEmail('single-use-confirmation-token').subscribe();
+    const confirmation = http.expectOne('/api/auth/change-email/confirm/');
+    expect(confirmation.request.method).toBe('POST');
+    expect(confirmation.request.body).toEqual({
+      token: 'single-use-confirmation-token',
+    });
+    confirmation.flush(null, { status: 204, statusText: 'No Content' });
+  });
+
+  it('loads account security information', () => {
+    service.securiteCompte().subscribe((info) => {
+      expect(info.sessions_actives).toBe(2);
+      expect(info.compte_actif).toBe(true);
+    });
+
+    const request = http.expectOne('/api/auth/security/');
+    expect(request.request.method).toBe('GET');
+    request.flush({
+      compte_actif: true,
+      date_inscription: '2026-01-01T10:00:00Z',
+      derniere_connexion: '2026-11-22T10:00:00Z',
+      sessions_actives: 2,
+      email_en_attente: null,
+    });
+  });
+
   it('submits a public registration request without logging the user in', () => {
     const payload = {
       username: 'nadia-test',

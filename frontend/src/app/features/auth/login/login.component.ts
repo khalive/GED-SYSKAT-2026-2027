@@ -4,8 +4,10 @@ import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angula
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 
 import { AuthService } from '../../../core/services/auth.service';
+import { TraductionService } from '../../../core/services/traduction.service';
 import { IconComponent } from '../../../shared/icon/icon.component';
 import { PasswordFieldComponent } from '../../../shared/password-field/password-field.component';
+import { TraductionPipe } from '../../../shared/traduction.pipe';
 import { AuthLayoutComponent } from '../auth-layout/auth-layout.component';
 
 @Component({
@@ -16,6 +18,7 @@ import { AuthLayoutComponent } from '../auth-layout/auth-layout.component';
     IconComponent,
     PasswordFieldComponent,
     AuthLayoutComponent,
+    TraductionPipe,
   ],
   templateUrl: './login.component.html',
   styleUrl: './login.component.scss',
@@ -25,6 +28,7 @@ export class LoginComponent {
   private readonly auth = inject(AuthService);
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
+  private readonly traductions = inject(TraductionService);
 
   protected readonly chargement = signal(false);
   protected readonly erreur = signal<string | null>(null);
@@ -57,13 +61,13 @@ export class LoginComponent {
   private messageErreur(err: HttpErrorResponse): string {
     switch (err.status) {
       case 401:
-        return 'Identifiant ou mot de passe incorrect.';
+        return this.traductions.traduire('auth.login.error.credentials');
       case 429:
-        return 'Trop de tentatives. Réessayez dans une minute.';
+        return this.traductions.traduire('auth.login.error.throttle');
       case 0:
-        return 'Serveur injoignable. Vérifiez que le backend est démarré.';
+        return this.traductions.traduire('auth.login.error.server');
       default:
-        return 'Une erreur est survenue. Réessayez.';
+        return this.traductions.traduire('auth.login.error.generic');
     }
   }
 }

@@ -8,6 +8,11 @@
   dt { color: var(--muted); font-size: .8rem; } dd { margin: 0; font-weight: 600; } }
 .colonnes { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 1.1rem; align-items: start; }
 .marge { margin: .2rem 0 1.25rem; font-size: .9rem; }
+.aide-champ { display: block; margin-top: .35rem; color: var(--muted); font-size: .8rem; }
+.confirmation-en-attente { padding: .8rem 1rem; border-radius: var(--r-md); background: var(--brand-soft); }
+.securite { margin-top: 1.1rem; }
+.securite-liste { margin-bottom: 1rem; }
+.securite > .btn { margin-top: 1rem; }
 .deux-champs { display: grid; grid-template-columns: 1fr 1fr; gap: .9rem; }
 .segment { border: 0; padding: 0; margin: 0 0 1.25rem; display: flex; gap: .6rem; flex-wrap: wrap;
   legend { padding: 0; margin-bottom: .4rem; font-size: .88rem; font-weight: 600; }

@@ -8,10 +8,11 @@ import { AuditService } from '../../core/services/audit.service';
 import { NotificationService } from '../../core/services/notification.service';
 import { messageApi } from '../../core/utils/http-erreur';
 import { IconComponent } from '../../shared/icon/icon.component';
+import { TraductionPipe } from '../../shared/traduction.pipe';
 
 @Component({
   selector: 'app-audit',
-  imports: [DatePipe, IconComponent],
+  imports: [DatePipe, IconComponent, TraductionPipe],
   templateUrl: './audit.component.html',
   styleUrl: './audit.component.scss',
 })
@@ -31,15 +32,15 @@ export class AuditComponent {
   protected readonly jusqua = signal('');
 
   protected readonly actions = [
-    { code: 'connexion', libelle: 'Connexion' },
-    { code: 'deconnexion', libelle: 'Déconnexion' },
-    { code: 'consultation', libelle: 'Consultation' },
-    { code: 'creation', libelle: 'Création' },
-    { code: 'modification', libelle: 'Modification' },
-    { code: 'suppression', libelle: 'Suppression' },
-    { code: 'telechargement', libelle: 'Téléchargement' },
-    { code: 'validation', libelle: 'Validation' },
-    { code: 'export', libelle: 'Export' },
+    { code: 'connexion', libelle: 'audit.action.login' },
+    { code: 'deconnexion', libelle: 'audit.action.logout' },
+    { code: 'consultation', libelle: 'audit.action.read' },
+    { code: 'creation', libelle: 'audit.action.create' },
+    { code: 'modification', libelle: 'audit.action.update' },
+    { code: 'suppression', libelle: 'audit.action.delete' },
+    { code: 'telechargement', libelle: 'audit.action.download' },
+    { code: 'validation', libelle: 'audit.action.validate' },
+    { code: 'export', libelle: 'audit.action.export' },
   ];
 
   constructor() {

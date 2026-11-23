@@ -53,13 +53,6 @@ officiel, la date de génération et l'état de signature, sans information sur 
 Les guards Angular et la navigation masquent également les écrans sans permission, mais
 les permissions du backend restent la protection effective.
 
-**Limite fonctionnelle actuelle :** les applications `documents`, `digitization`,
-`conservation`, `workflow` et `core` contiennent les modèles métier, mais ne déclarent
-pas encore d'API CRUD ou de parcours UI pour les lots, dossiers, documents, paiements,
-demandes, bordereaux, tableau de bord, sauvegardes ou paramètres. Le catalogue prépare
-leurs droits et les helpers de portée, mais leurs opérations ne sont pas exécutables dans
-cette livraison tant que leurs endpoints ne sont pas créés et reliés à ces permissions.
-
 ## Avancement
 
 | API | État |
@@ -69,10 +62,16 @@ cette livraison tant que leurs endpoints ne sont pas créés et reliés à ces p
 | Rôles et permissions | Implémentée : gestion administrative des rôles et du catalogue de permissions. |
 | Anciens étudiants | Implémentée : demande d'inscription en attente et profil personnel protégé. |
 | Journal d'audit | Implémentée : consultation paginée en lecture seule pour administrateur/auditeur et export CSV. |
+| Documents et numérisation | API et écrans de gestion des documents, dossiers, types, lots et opérations de numérisation. |
+| Demandes et workflow | Dépôt et suivi des demandes, pièces justificatives, étapes, transitions, paiements déclaratifs et génération de documents. |
+| Conservation | Règles de conservation, emplacements physiques et bordereaux d'élimination avec validation distincte. |
+| Core | Notifications personnelles et registre des sauvegardes. |
 
-Les parcours d'authentification, de comptes, de rôles, d'anciens étudiants et d'audit
-sont raccordés au frontend; la vérification QR est une API publique backend. Les
-résultats des tests récents sont récapitulés plus bas.
+Les écrans métier sont accessibles selon les permissions des utilisateurs. Les paiements
+restent déclaratifs (aucun prestataire de paiement n'est configuré). La signature
+électronique et les opérations réelles de sauvegarde/restauration retournent explicitement
+`501 Not Implemented` tant qu'un fournisseur n'a pas été choisi; aucune opération fictive
+n'est enregistrée.
 
 ## Architecture
 
@@ -83,8 +82,10 @@ résultats des tests récents sont récapitulés plus bas.
 - `frontend/src/app/features/auth/` : écrans de connexion, inscription et réinitialisation.
 - `frontend/src/app/features/profil/` : consultation et modification du compte personnel.
 
-Le projet inclut également les applications Django `core`, `documents`, `digitization`,
-`conservation` et `workflow`. Leurs API ne sont pas déclarées terminées dans cette étape.
+- `backend/apps/{core,documents,digitization,conservation,workflow}/` : APIs métier,
+  permissions et validations associées.
+- `frontend/src/app/features/{documents,conservation,workflow,core}/` : écrans métier
+  reliés aux APIs.
 
 ## Dépendances déclarées
 
@@ -124,10 +125,27 @@ nouveau mot de passe. Ne jamais utiliser ces comptes sur une base de production.
 
 2. Renseigner dans `.env` la clé Django, les paramètres PostgreSQL et les hôtes autorisés.
    Le backend est configuré pour PostgreSQL.
-3. Pour le SMTP, configurer `EMAIL_BACKEND`, `EMAIL_HOST`, `EMAIL_PORT`,
-   `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD`, `EMAIL_USE_TLS` ou `EMAIL_USE_SSL`,
-   `EMAIL_TIMEOUT` et `DEFAULT_FROM_EMAIL`. Sans backend SMTP explicite, Django utilise
-   le backend console configuré dans `base.py`.
+3. L'exemple `.env.example` active Gmail SMTP (`smtp.gmail.com`, port `587`, TLS).
+   Dans `.env`, remplacer `EMAIL_HOST_USER` et `DEFAULT_FROM_EMAIL` par l'adresse
+   Gmail d'envoi et `EMAIL_HOST_PASSWORD` par son mot de passe d'application Google
+   (validation en deux étapes requise; ne pas utiliser le mot de passe habituel du
+   compte). Pour afficher les e-mails dans le terminal en développement, remplacer
+   `EMAIL_BACKEND` par `django.core.mail.backends.console.EmailBackend`. Un changement
+   de `.env` exige le redémarrage du backend. Le fichier `.env` contient des secrets :
+   ne pas le versionner.
+
+   Après configuration, ce test envoie un courriel à l'adresse SMTP configurée et
+   retourne `1` si le serveur accepte le message :
+
+   ```powershell
+   python manage.py shell -c "from django.conf import settings; from django.core.mail import send_mail; print(send_mail('Test GED ENG', 'Test de configuration SMTP.', settings.DEFAULT_FROM_EMAIL, [settings.EMAIL_HOST_USER]))"
+   ```
+
+   `1` confirme l'acceptation par SMTP, pas la livraison en boîte de réception.
+   Vérifier aussi les courriers indésirables et les journaux Django. La demande de
+   réinitialisation retourne volontairement la même réponse même si l'envoi échoue,
+   afin de ne pas révéler si une adresse possède un compte; les erreurs SMTP sont
+   consignées côté serveur.
 4. Appliquer les migrations et démarrer :
 
    ```powershell
@@ -159,7 +177,7 @@ JWT dans l'en-tête `Authorization: Bearer <access>`.
 | POST | `/api/auth/refresh/` | Public avec refresh valide | Nouveau jeton d'accès |
 | POST | `/api/auth/logout/` | Authentifié | 204 ; invalide uniquement le refresh appartenant à ce compte |
 | GET | `/api/auth/me/` | Authentifié | Profil, rôles, permissions et profil étudiant éventuel |
-| PATCH | `/api/auth/me/` | Authentifié | Modifie prénom, nom, téléphone ou langue (`fr`/`ar`) |
+| PATCH | `/api/auth/me/` | Authentifié | Modifie prénom, nom, téléphone ou langue (`fr`/`ar`/`en`) |
 | POST | `/api/auth/change-password/` | Authentifié | 204 ; vérifie l'ancien et valide le nouveau mot de passe |
 | POST | `/api/auth/password-reset/` | Public | Réponse générique 200 ; envoie un lien si le compte actif existe |
 | POST | `/api/auth/password-reset/confirm/` | Public | 204 si le lien est valide ; 400 pour lien invalide/expiré ou mot de passe rejeté |
@@ -265,19 +283,19 @@ Les API de gestion, d'anciens étudiants et d'audit ont leurs tags OpenAPI dédi
 ## Interface
 
 Le frontend comprend les écrans de connexion, inscription, réinitialisation et profil,
-une interface d'administration des utilisateurs, rôles et permissions, le parcours de
-demande/profil ancien étudiant et le journal d'audit. Les écrans de gestion proposent
-recherche, pagination, états de chargement/erreur, confirmations de suppression et
-notification des opérations. Le layout partagé prend en charge les thèmes clair et sombre.
+les interfaces d'administration, les documents et la numérisation, les demandes et leur
+workflow, la conservation et le registre des sauvegardes. La cloche affiche les
+notifications de session et les notifications personnelles du serveur. L'interface est
+disponible en français, arabe et anglais.
 
 ## Vérification
 
 - `manage.py check` : réussi.
 - `manage.py makemigrations --check --dry-run` : aucune migration manquante.
-- Suite Django complète sur SQLite de test : 48 tests réussis.
-- `npm test -- --watch=false` : 6 tests frontend réussis.
+- Tests Django ciblés (`conservation`, `workflow`, `core`) sur SQLite de test : 8 réussis.
+- `npm test -- --watch=false` : 12 tests frontend réussis.
 - `npm run build` : réussi; Angular signale des avertissements de budget SCSS sur certains écrans.
 
-Le SMTP réel et le parcours navigateur complet ne sont pas validés. Les tests doivent
-être lancés sur une base de test, jamais contre la base de production. Sans backend SMTP
-explicite, Django utilise le backend console configuré dans `base.py`.
+Le SMTP Gmail réel, les prestataires externes et le parcours navigateur complet ne sont pas
+validés. La configuration Gmail est documentée plus haut; aucun secret n'est inclus dans
+le dépôt. Les tests doivent être lancés sur une base de test, jamais contre la production.

@@ -12,3 +12,28 @@
 .valeur { font-size: 1.5rem; font-weight: 700; letter-spacing: -.02em; &.mail { font-size: 1rem; overflow-wrap: anywhere; } }
 .deux { grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); }
 .chips { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .75rem; }
+
+.tableau-bord { margin-bottom: 1.1rem; }
+.tableau-entete { display: flex; justify-content: space-between; gap: 1rem; align-items: flex-start; flex-wrap: wrap; }
+.kicker { margin: 0 0 .25rem; color: var(--brand); font-size: .78rem; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; }
+.tableau-controles { display: flex; align-items: end; gap: .75rem; flex-wrap: wrap; }
+.tableau-controles label { display: flex; flex-direction: column; gap: .25rem; font-size: .82rem; }
+.tableau-controles select { min-width: 150px; }
+.etat { margin: 1.25rem 0 0; padding: .9rem; border-radius: var(--r-md); background: var(--surface-2); }
+.etat.erreur { color: var(--danger); }
+.indicateurs { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); margin-top: 1rem; }
+.indicateur { min-height: 125px; display: flex; flex-direction: column; gap: .35rem; padding: 1rem; border-radius: var(--r-md); background: var(--surface-2); }
+.indicateur app-icon { color: var(--brand); }
+.indicateur-erreur app-icon, .indicateur-erreur .valeur { color: var(--danger); }
+.statuts { display: flex; flex-wrap: wrap; gap: .25rem .5rem; font-size: .72rem; color: var(--muted); }
+.actions-prioritaires { margin-top: 1.25rem; }
+.actions-prioritaires h3 { margin: 0 0 .65rem; font-size: 1rem; }
+.actions { grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); }
+.action-lien { display: flex; align-items: center; justify-content: space-between; gap: .5rem; padding: .8rem 1rem; border: 1px solid var(--border); border-radius: var(--r-md); color: var(--text); text-decoration: none; font-weight: 600; }
+.action-lien:hover { border-color: var(--brand); color: var(--brand); }
+
+@media (max-width: 640px) {
+  .tableau-controles, .tableau-controles label, .tableau-controles select, .tableau-controles .btn { width: 100%; }
+  .tableau-controles .btn { justify-content: center; }
+  .indicateurs, .actions { grid-template-columns: 1fr; }
+}

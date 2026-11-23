@@ -2,39 +2,132 @@
   @if (auth.user(); as u) {
   <section class="hero">
     <div>
-      <p class="date">{{ dateDuJour }}</p>
-      <h1>{{ salutation }}, {{ prenom() }}</h1>
-      <p class="resume">Vous êtes connecté en tant que <strong>{{ typeLibelle() }}</strong>.</p>
+      <p class="date">{{ dateDuJour() }}</p>
+      <h1>{{ salutation() | t }}, {{ prenom() }}</h1>
+      <p class="resume">{{ 'home.connected-as' | t }} <strong>{{ typeLibelle() | t }}</strong>.</p>
     </div>
-    <a routerLink="/profil" class="btn btn-secondary">Mon profil</a>
+    <a routerLink="/profil" class="btn btn-secondary">{{ 'home.my-profile' | t }}</a>
   </section>
 
   <section class="grille tuiles">
     <article class="card tuile">
-      <app-icon name="shield" /><span class="valeur">{{ u.roles.length }}</span><span class="muted">Rôle(s) attribué(s)</span>
+      <app-icon name="shield" /><span class="valeur">{{ u.roles.length }}</span><span class="muted">{{ 'home.roles-count' | t }}</span>
     </article>
     <article class="card tuile">
-      <app-icon name="key" /><span class="valeur">{{ u.permissions.length }}</span><span class="muted">Permission(s)</span>
+      <app-icon name="key" /><span class="valeur">{{ u.permissions.length }}</span><span class="muted">{{ 'home.permissions-count' | t }}</span>
     </article>
     <article class="card tuile">
-      <app-icon name="globe" /><span class="valeur">{{ u.langue === 'ar' ? 'العربية' : 'Français' }}</span><span class="muted">Langue de l'interface</span>
+      <app-icon name="globe" /><span class="valeur">{{ u.langue === 'ar' ? ('language.ar' | t) : ('language.fr' | t) }}</span><span class="muted">{{ 'home.interface-language' | t }}</span>
     </article>
     <article class="card tuile">
-      <app-icon name="mail" /><span class="valeur mail">{{ u.email }}</span><span class="muted">Adresse e-mail</span>
+      <app-icon name="mail" /><span class="valeur mail">{{ u.email }}</span><span class="muted">{{ 'home.email' | t }}</span>
     </article>
   </section>
 
+  @if (auth.hasPermission('tableau_bord.consulter')) {
+  <section class="card tableau-bord">
+    <div class="tableau-entete">
+      <div>
+        <p class="kicker">{{ 'home.dashboard-kicker' | t }}</p>
+        <h2 class="card-titre">{{ 'home.dashboard-title' | t }}</h2>
+      </div>
+      <div class="tableau-controles">
+        <label>
+          <span>{{ 'home.dashboard-period' | t }}</span>
+          <select [value]="periode()" (change)="periode.set($any($event.target).value); chargerTableau()">
+            <option value="7">{{ 'home.period-7' | t }}</option>
+            <option value="30">{{ 'home.period-30' | t }}</option>
+            <option value="90">{{ 'home.period-90' | t }}</option>
+            <option value="365">{{ 'home.period-year' | t }}</option>
+            <option value="all">{{ 'home.period-all' | t }}</option>
+          </select>
+        </label>
+        <button type="button" class="btn btn-secondary" (click)="chargerTableau()" [disabled]="chargement()">
+          <app-icon name="refresh" /> {{ chargement() ? ('home.refreshing' | t) : ('home.refresh' | t) }}
+        </button>
+      </div>
+    </div>
+
+    @if (erreurTableau()) {
+      <p class="etat erreur">{{ erreurTableau() }}</p>
+    } @else if (chargement()) {
+      <p class="etat">{{ 'home.loading-dashboard' | t }}</p>
+    } @else if (tableauBord(); as tableau) {
+      @if (aDesIndicateurs()) {
+        <div class="grille indicateurs">
+          @if (tableau.indicateurs.documents; as documents) {
+            <article class="indicateur">
+              <app-icon name="file" />
+              <span class="valeur">{{ documents.total }}</span>
+              <span class="muted">{{ 'home.documents-count' | t }}</span>
+              <div class="statuts">
+                @for (statut of documents.par_statut; track statut.statut) {
+                  @if (statut.nombre > 0) { <span>{{ statut.statut }} : {{ statut.nombre }}</span> }
+                }
+              </div>
+            </article>
+          }
+          @if (tableau.indicateurs.lots; as lots) {
+            <article class="indicateur">
+              <app-icon name="archive" />
+              <span class="valeur">{{ lots.a_traiter }}</span>
+              <span class="muted">{{ 'home.lots-to-process' | t }}</span>
+            </article>
+          }
+          @if (tableau.indicateurs.demandes; as demandes) {
+            <article class="indicateur">
+              <app-icon name="mail" />
+              <span class="valeur">{{ demandes.en_attente }}</span>
+              <span class="muted">{{ 'home.requests-pending' | t }}</span>
+            </article>
+          }
+          @if (tableau.indicateurs.bordereaux; as bordereaux) {
+            <article class="indicateur">
+              <app-icon name="check" />
+              <span class="valeur">{{ bordereaux.a_valider }}</span>
+              <span class="muted">{{ 'home.slips-to-validate' | t }}</span>
+            </article>
+          }
+          @if (tableau.indicateurs.taches_ocr; as taches) {
+            <article class="indicateur indicateur-erreur">
+              <app-icon name="alert" />
+              <span class="valeur">{{ taches.en_echec }}</span>
+              <span class="muted">{{ 'home.failed-tasks' | t }}</span>
+            </article>
+          }
+        </div>
+      } @else {
+        <p class="etat">{{ 'home.no-indicators' | t }}</p>
+      }
+
+      @if (tableau.actions.length > 0) {
+        <div class="actions-prioritaires">
+          <h3>{{ 'home.priority-actions' | t }}</h3>
+          <div class="grille actions">
+            @for (action of tableau.actions; track action.route) {
+              <a [routerLink]="action.route" class="action-lien">
+                {{ ('home.action-' + action.code) | t }}
+                <app-icon name="chevron-right" />
+              </a>
+            }
+          </div>
+        </div>
+      }
+    }
+  </section>
+  }
+
   <section class="grille deux">
     <article class="card">
-      <h2 class="card-titre">Mes rôles</h2>
+      <h2 class="card-titre">{{ 'home.my-roles' | t }}</h2>
       <div class="chips">
-        @for (r of u.roles; track r.id) { <span class="chip">{{ r.libelle }}</span> } @empty { <span class="muted">Aucun rôle attribué.</span> }
+        @for (r of u.roles; track r.id) { <span class="chip">{{ r.libelle }}</span> } @empty { <span class="muted">{{ 'home.no-roles' | t }}</span> }
       </div>
     </article>
     <article class="card">
-      <h2 class="card-titre">Mes permissions</h2>
+      <h2 class="card-titre">{{ 'home.my-permissions' | t }}</h2>
       <div class="chips">
-        @for (p of permissionsVisibles(); track p) { <span class="chip chip-neutre">{{ p }}</span> } @empty { <span class="muted">Aucune permission.</span> }
+        @for (p of permissionsVisibles(); track p) { <span class="chip chip-neutre">{{ p }}</span> } @empty { <span class="muted">{{ 'home.no-permissions' | t }}</span> }
         @if (permissionsRestantes() > 0) { <span class="chip">+{{ permissionsRestantes() }}</span> }
       </div>
     </article>

@@ -1,9 +1,9 @@
 <section class="page-admin">
   <header class="page-heading">
     <div>
-      <span class="kicker">Contrôle des accès</span>
-      <h1>Rôles &amp; permissions</h1>
-      <p>Définissez des rôles clairs et les actions métier qui leur sont accordées.</p>
+      <span class="kicker">{{ 'roles.kicker' | t }}</span>
+      <h1>{{ 'roles.title' | t }}</h1>
+      <p>{{ 'roles.description' | t }}</p>
     </div>
     <span class="heading-mark"><app-icon name="key" [size]="22" /></span>
   </header>
@@ -11,8 +11,8 @@
   <div class="workspace">
     <section class="panel roles-panel">
       <div class="panel-heading">
-        <div><h2>Rôles configurés</h2><p>{{ roles().length }} rôle(s)</p></div>
-        <button class="btn btn-quiet" type="button" (click)="nouveauRole()">Nouveau rôle</button>
+        <div><h2>{{ 'roles.configured' | t }}</h2><p>{{ roles().length }} {{ 'roles.count' | t }}</p></div>
+        <button class="btn btn-quiet" type="button" (click)="nouveauRole()">{{ 'roles.new' | t }}</button>
       </div>
       <div class="role-list">
         @for (role of roles(); track role.id) {
@@ -22,11 +22,11 @@
               <span class="role-summary"><strong>{{ role.libelle }}</strong><small>{{ role.code }}</small></span>
               <span class="count">{{ role.permissions.length }}</span>
             </button>
-            <button type="button" class="icon-action danger" [attr.aria-label]="'Supprimer ' + role.libelle"
+            <button type="button" class="icon-action danger" [attr.aria-label]="('roles.delete' | t) + ' ' + role.libelle"
                     (click)="supprimerRole(role)"><app-icon name="x" [size]="16" /></button>
           </article>
         } @empty {
-          <p class="empty-state">Aucun rôle n’est configuré.</p>
+          <p class="empty-state">{{ 'roles.empty' | t }}</p>
         }
       </div>
     </section>
@@ -34,24 +34,24 @@
     <section class="panel editor-panel">
       <div class="panel-heading">
         <div>
-          <h2>{{ roleEnCours() === null ? 'Créer un rôle' : 'Modifier le rôle' }}</h2>
-          <p>Le code sert de référence stable dans l’application.</p>
+          <h2>{{ (roleEnCours() === null ? 'roles.create' : 'roles.edit') | t }}</h2>
+          <p>{{ 'roles.reference' | t }}</p>
         </div>
         <span class="panel-icon"><app-icon name="user" [size]="19" /></span>
       </div>
       <form [formGroup]="roleForm" (ngSubmit)="enregistrerRole()" novalidate>
         <div class="field-grid">
           <label class="field">
-            <span>Code du rôle</span>
-            <input formControlName="code" placeholder="ex. gestionnaire_documents" autocomplete="off" />
+            <span>{{ 'roles.code' | t }}</span>
+            <input formControlName="code" [placeholder]="'roles.code-placeholder' | t" autocomplete="off" />
           </label>
           <label class="field">
-            <span>Nom affiché</span>
-            <input formControlName="libelle" placeholder="Gestionnaire de documents" />
+            <span>{{ 'roles.display-name' | t }}</span>
+            <input formControlName="libelle" [placeholder]="'roles.name-placeholder' | t" />
           </label>
         </div>
         <div class="permission-heading">
-          <div><h3>Permissions attribuées</h3><span>{{ permissionsSelectionnees().length }} sélectionnée(s)</span></div>
+          <div><h3>{{ 'roles.permissions' | t }}</h3><span>{{ permissionsSelectionnees().length }} {{ 'roles.selected' | t }}</span></div>
         </div>
         <div class="permission-grid">
           @for (permission of permissions(); track permission.id) {
@@ -61,15 +61,15 @@
               <span><strong>{{ permission.code }}</strong><small>{{ permission.action }} · {{ permission.ressource }}</small></span>
             </label>
           } @empty {
-            <p class="empty-state">Ajoutez des permissions au catalogue pour les attribuer ici.</p>
+            <p class="empty-state">{{ 'roles.add-permissions' | t }}</p>
           }
         </div>
         <div class="form-actions">
           @if (roleEnCours() !== null) {
-            <button class="btn btn-quiet" type="button" (click)="nouveauRole()">Annuler</button>
+            <button class="btn btn-quiet" type="button" (click)="nouveauRole()">{{ 'roles.cancel' | t }}</button>
           }
           <button class="btn btn-primary" type="submit" [disabled]="sauvegarde()">
-            {{ sauvegarde() ? 'Enregistrement…' : 'Enregistrer le rôle' }}
+            {{ (sauvegarde() ? 'roles.saving' : 'roles.save') | t }}
           </button>
         </div>
       </form>
@@ -77,18 +77,18 @@
 
     <section class="panel catalog-panel">
       <div class="panel-heading">
-        <div><h2>Catalogue des permissions</h2><p>Actions disponibles pour l’ensemble des rôles.</p></div>
+        <div><h2>{{ 'roles.catalog' | t }}</h2><p>{{ 'roles.catalog-description' | t }}</p></div>
         <span class="panel-icon"><app-icon name="lock" [size]="19" /></span>
       </div>
       <form class="permission-form" [formGroup]="permissionForm" (ngSubmit)="creerPermission()" novalidate>
-        <label class="field"><span>Code</span><input formControlName="code" placeholder="document.consulter" /></label>
-        <label class="field"><span>Ressource</span><input formControlName="ressource" placeholder="document" /></label>
-        <label class="field"><span>Action</span><input formControlName="action" placeholder="consulter" /></label>
+        <label class="field"><span>{{ 'roles.code' | t }}</span><input formControlName="code" placeholder="document.consulter" /></label>
+        <label class="field"><span>{{ 'roles.resource' | t }}</span><input formControlName="ressource" placeholder="document" /></label>
+        <label class="field"><span>{{ 'roles.action' | t }}</span><input formControlName="action" placeholder="consulter" /></label>
         @if (permissionEnCours() !== null) {
-          <button class="btn btn-quiet" type="button" (click)="annulerEditionPermission()">Annuler</button>
+          <button class="btn btn-quiet" type="button" (click)="annulerEditionPermission()">{{ 'roles.cancel' | t }}</button>
         }
         <button class="btn btn-primary" type="submit">
-          {{ permissionEnCours() === null ? 'Ajouter' : 'Mettre à jour' }}
+          {{ (permissionEnCours() === null ? 'roles.add' : 'roles.update') | t }}
         </button>
       </form>
       <div class="catalog-list">
@@ -96,13 +96,19 @@
           <div class="catalog-item">
             <span class="catalog-dot"></span>
             <span><strong>{{ permission.code }}</strong><small>{{ permission.ressource }} / {{ permission.action }}</small></span>
-            <button type="button" class="icon-action" [attr.aria-label]="'Modifier ' + permission.code"
-                    (click)="choisirPermission(permission)"><app-icon name="edit" [size]="15" /></button>
-            <button type="button" class="icon-action danger" [attr.aria-label]="'Supprimer ' + permission.code"
-                    (click)="supprimerPermission(permission)"><app-icon name="x" [size]="16" /></button>
+            <button type="button" class="icon-action labeled" [title]="('users.edit' | t) + ' ' + permission.code"
+                    [attr.aria-label]="('users.edit' | t) + ' ' + permission.code"
+                    (click)="choisirPermission(permission)">
+              <app-icon name="edit" [size]="15" /><span>{{ 'users.edit' | t }}</span>
+            </button>
+            <button type="button" class="icon-action labeled danger" [title]="('roles.delete' | t) + ' ' + permission.code"
+                    [attr.aria-label]="('roles.delete' | t) + ' ' + permission.code"
+                    (click)="supprimerPermission(permission)">
+              <app-icon name="x" [size]="16" /><span>{{ 'roles.delete' | t }}</span>
+            </button>
           </div>
         } @empty {
-          <p class="empty-state">Le catalogue est encore vide.</p>
+          <p class="empty-state">{{ 'roles.catalog-empty' | t }}</p>
         }
       </div>
     </section>

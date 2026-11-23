@@ -1,34 +1,34 @@
 <section class="page">
   <header class="entete-page">
     <div>
-      <p class="surtitre">Administration</p>
-      <h1>Utilisateurs</h1>
-      <p class="description">Gérez les comptes, les rôles et les accès à la GED.</p>
+      <p class="surtitre">{{ 'users.admin' | t }}</p>
+      <h1>{{ 'users.title' | t }}</h1>
+      <p class="description">{{ 'users.description' | t }}</p>
     </div>
     <div class="actions-entete">
-      <span class="total">{{ total() }} compte(s)</span>
+      <span class="total">{{ total() }} {{ 'users.accounts' | t }}</span>
       <button class="btn" type="button" (click)="ouvrirCreation()">
-        <app-icon name="user" [size]="17" /> Créer un compte
+        <app-icon name="user" [size]="17" /> {{ 'users.create' | t }}
       </button>
     </div>
   </header>
 
   <form class="recherche" (submit)="$event.preventDefault(); rechercher(champRecherche.value)">
-    <label class="sr-only" for="recherche-utilisateurs">Rechercher un utilisateur</label>
-    <input #champRecherche id="recherche-utilisateurs" type="search" placeholder="Nom, identifiant ou e-mail"
+    <label class="sr-only" for="recherche-utilisateurs">{{ 'users.search-label' | t }}</label>
+    <input #champRecherche id="recherche-utilisateurs" type="search" [placeholder]="'users.search-placeholder' | t"
            [value]="recherche()" />
-    <button class="btn" type="submit"><app-icon name="search" [size]="18" /> Rechercher</button>
+    <button class="btn" type="submit"><app-icon name="search" [size]="18" /> {{ 'users.search' | t }}</button>
   </form>
 
   @if (erreur()) {
-    <p class="etat erreur" role="alert">{{ erreur() }}</p>
+    <p class="etat erreur" role="alert">{{ erreur() | t }}</p>
   } @else if (chargement()) {
-    <p class="etat" role="status">Chargement des utilisateurs…</p>
+    <p class="etat" role="status">{{ 'users.loading' | t }}</p>
   } @else {
     <div class="table-conteneur">
       <table>
         <thead>
-          <tr><th>Nom</th><th>Identifiant</th><th>E-mail</th><th>Type</th><th>Statut</th><th></th></tr>
+          <tr><th>{{ 'users.name' | t }}</th><th>{{ 'users.username' | t }}</th><th>{{ 'users.email' | t }}</th><th>{{ 'users.type' | t }}</th><th>{{ 'users.status' | t }}</th><th>{{ 'users.actions' | t }}</th></tr>
         </thead>
         <tbody>
           @for (utilisateur of utilisateurs(); track utilisateur.id) {
@@ -36,30 +36,30 @@
               <td>{{ utilisateur.first_name }} {{ utilisateur.last_name }}</td>
               <td>{{ utilisateur.username }}</td>
               <td>{{ utilisateur.email }}</td>
-              <td>{{ typeLibelle(utilisateur.type_utilisateur) }}</td>
+              <td>{{ typeLibelle(utilisateur.type_utilisateur) | t }}</td>
               <td><span class="statut" [class.inactif]="!utilisateur.is_active">
-                {{ utilisateur.is_active ? 'Actif' : 'Inactif' }}
+                {{ (utilisateur.is_active ? 'users.active' : 'users.inactive') | t }}
               </span></td>
               <td class="actions-ligne">
-                <button class="btn-lien" type="button" (click)="ouvrirEdition(utilisateur)">Modifier</button>
+                <button class="btn-lien" type="button" (click)="ouvrirEdition(utilisateur)">{{ 'users.edit' | t }}</button>
                 @if (peutDesactiver(utilisateur)) {
-                  <button class="btn-lien danger" type="button" (click)="desactiver(utilisateur)">Désactiver</button>
+                  <button class="btn-lien danger" type="button" (click)="desactiver(utilisateur)">{{ 'users.disable' | t }}</button>
                 }
               </td>
             </tr>
           } @empty {
-            <tr><td class="vide" colspan="6">Aucun utilisateur trouvé.</td></tr>
+            <tr><td class="vide" colspan="6">{{ 'users.empty' | t }}</td></tr>
           }
         </tbody>
       </table>
     </div>
 
-    <nav class="pagination" aria-label="Pagination">
+    <nav class="pagination" [attr.aria-label]="'users.pagination' | t">
       <button class="btn secondaire" type="button" [disabled]="page() <= 1"
-              (click)="changerPage(page() - 1)">Précédent</button>
-      <span>Page {{ page() }}</span>
+              (click)="changerPage(page() - 1)">{{ 'users.previous' | t }}</button>
+      <span>{{ 'users.page' | t }} {{ page() }}</span>
       <button class="btn secondaire" type="button" [disabled]="!pageSuivante()"
-              (click)="changerPage(page() + 1)">Suivant</button>
+              (click)="changerPage(page() + 1)">{{ 'users.next' | t }}</button>
     </nav>
   }
 
@@ -68,61 +68,61 @@
       <section class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-titre"
                (click)="$event.stopPropagation()">
         <header class="modal-entete">
-          <div><p class="surtitre">Administration</p>
-            <h2 id="modal-titre">{{ utilisateurEdite() ? 'Modifier le compte' : 'Créer un compte' }}</h2>
+          <div><p class="surtitre">{{ 'users.admin' | t }}</p>
+            <h2 id="modal-titre">{{ (utilisateurEdite() ? 'users.edit-title' : 'users.create-title') | t }}</h2>
           </div>
-          <button class="fermer" type="button" aria-label="Fermer" (click)="formulaireOuvert.set(false)">
+          <button class="fermer" type="button" [attr.aria-label]="'users.close' | t" (click)="formulaireOuvert.set(false)">
             <app-icon name="x" [size]="18" />
           </button>
         </header>
 
         <form [formGroup]="form" (ngSubmit)="enregistrer()" novalidate>
           <div class="champs">
-            <label class="field"><span>Prénom</span><input formControlName="first_name" autocomplete="given-name" /></label>
-            <label class="field"><span>Nom</span><input formControlName="last_name" autocomplete="family-name" /></label>
-            <label class="field"><span>Identifiant</span><input formControlName="username" autocomplete="username" /></label>
-            <label class="field"><span>E-mail</span><input type="email" formControlName="email" autocomplete="email" /></label>
-            <label class="field"><span>Type de compte</span>
+            <label class="field"><span>{{ 'users.first-name' | t }}</span><input formControlName="first_name" autocomplete="given-name" /></label>
+            <label class="field"><span>{{ 'users.last-name' | t }}</span><input formControlName="last_name" autocomplete="family-name" /></label>
+            <label class="field"><span>{{ 'users.username' | t }}</span><input formControlName="username" autocomplete="username" /></label>
+            <label class="field"><span>{{ 'users.email' | t }}</span><input type="email" formControlName="email" autocomplete="email" /></label>
+            <label class="field"><span>{{ 'users.account-type' | t }}</span>
               <select formControlName="type_utilisateur">
-                @for (type of typesDisponibles(); track type.code) { <option [value]="type.code">{{ type.libelle }}</option> }
+                @for (type of typesDisponibles(); track type.code) { <option [value]="type.code">{{ type.libelle | t }}</option> }
               </select>
             </label>
-            <label class="field"><span>Téléphone</span><input type="tel" formControlName="telephone" /></label>
-            <label class="field"><span>Langue</span>
-              <select formControlName="langue"><option value="fr">Français</option><option value="ar">العربية</option></select>
+            <label class="field"><span>{{ 'users.phone' | t }}</span><input type="tel" formControlName="telephone" /></label>
+            <label class="field"><span>{{ 'users.language' | t }}</span>
+              <select formControlName="langue"><option value="fr">{{ 'language.fr' | t }}</option><option value="ar">{{ 'language.ar' | t }}</option><option value="en">{{ 'language.en' | t }}</option></select>
             </label>
-            <label class="field"><span>{{ utilisateurEdite() ? 'Nouveau mot de passe (facultatif)' : 'Mot de passe initial' }}</span>
+            <label class="field"><span>{{ (utilisateurEdite() ? 'users.new-password-optional' : 'users.initial-password') | t }}</span>
               <input type="password" formControlName="password" autocomplete="new-password" />
             </label>
           </div>
           <div class="roles-affectes">
-            <div class="titre-role"><strong>Rôles attribués</strong><small>Les rôles déterminent les permissions du compte.</small></div>
+            <div class="titre-role"><strong>{{ 'users.assigned-roles' | t }}</strong><small>{{ 'users.roles-description' | t }}</small></div>
             <div class="roles-choix">
               @for (role of roles(); track role.id) {
                 <label><input type="checkbox" [checked]="form.controls.role_ids.value.includes(role.id)"
                               (change)="basculerRole(role.id, $event)" /><span>{{ role.libelle }}</span></label>
-              } @empty { <p>Aucun rôle disponible. Créez-en d’abord dans « Rôles &amp; permissions ».</p> }
+              } @empty { <p>{{ 'users.no-roles' | t }}</p> }
             </div>
           </div>
           @if (utilisateurEdite()?.profil_etudiant; as profil) {
             <section class="parcours-alumni">
-              <div><app-icon name="graduation-cap" [size]="17" /><strong>Parcours déclaré</strong></div>
-              <span><small>Matricule</small>{{ profil.matricule }}</span>
-              <span><small>CNI</small>{{ profil.cni }}</span>
-              <span><small>Promotion</small>{{ profil.annee_promotion }} · {{ profil.filiere }}</span>
+              <div><app-icon name="graduation-cap" [size]="17" /><strong>{{ 'users.student-journey' | t }}</strong></div>
+              <span><small>{{ 'users.registration-number' | t }}</small>{{ profil.matricule }}</span>
+              <span><small>{{ 'users.cni' | t }}</small>{{ profil.cni }}</span>
+              <span><small>{{ 'users.cohort' | t }}</small>{{ profil.annee_promotion }} · {{ profil.filiere }}</span>
             </section>
           }
           <label class="activation"><input type="checkbox" formControlName="is_active" />
-            <span><strong>Compte actif</strong><small>Autoriser la connexion dès l’enregistrement.</small></span>
+            <span><strong>{{ 'users.active-account' | t }}</strong><small>{{ 'users.allow-login' | t }}</small></span>
           </label>
-          @if (erreurFormulaire()) { <p class="erreur-champ" role="alert">{{ erreurFormulaire() }}</p> }
+          @if (erreurFormulaire()) {           <p class="erreur-champ" role="alert">{{ erreurFormulaire() | t }}</p> }
           @if (form.controls.password.touched && form.controls.password.invalid) {
-            <p class="erreur-champ" role="alert">Un mot de passe valide est requis à la création.</p>
+            <p class="erreur-champ" role="alert">{{ 'users.password-required' | t }}</p>
           }
           <footer class="modal-actions">
-            <button class="btn secondaire" type="button" (click)="formulaireOuvert.set(false)">Annuler</button>
+            <button class="btn secondaire" type="button" (click)="formulaireOuvert.set(false)">{{ 'users.cancel' | t }}</button>
             <button class="btn" type="submit" [disabled]="sauvegarde()">
-              {{ sauvegarde() ? 'Enregistrement…' : utilisateurEdite() ? 'Enregistrer' : 'Créer le compte' }}
+              {{ (sauvegarde() ? 'users.saving' : utilisateurEdite() ? 'users.save' : 'users.create') | t }}
             </button>
           </footer>
         </form>

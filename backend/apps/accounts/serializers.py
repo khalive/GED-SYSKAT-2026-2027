@@ -1,4 +1,5 @@
 import binascii
+import re
 
 from django.contrib.auth.password_validation import validate_password
 from django.contrib.auth.tokens import default_token_generator
@@ -305,6 +306,39 @@ class ProfilUpdateSerializer(serializers.ModelSerializer):
     class Meta:
         model = Utilisateur
         fields = ("first_name", "last_name", "telephone", "langue")
+
+    def validate_telephone(self, value):
+        if not re.fullmatch(r"[+0-9 ()-]{0,20}", value):
+            raise serializers.ValidationError(
+                "Utilisez uniquement des chiffres, espaces, +, parenthèses et tirets."
+            )
+        return value
+
+
+class DemandeChangementEmailSerializer(serializers.Serializer):
+    email = serializers.EmailField(max_length=254)
+
+    def validate_email(self, value):
+        utilisateur = self.context["request"].user
+        if value.casefold() == utilisateur.email.casefold():
+            raise serializers.ValidationError(
+                "Cette adresse est déjà utilisée par votre compte."
+            )
+        if Utilisateur.objects.filter(email__iexact=value).exclude(
+            pk=utilisateur.pk
+        ).exists():
+            raise serializers.ValidationError(
+                "Cette adresse e-mail est déjà associée à un compte."
+            )
+        return value
+
+
+class ConfirmerChangementEmailSerializer(serializers.Serializer):
+    token = serializers.CharField(min_length=20, max_length=100)
+
+
+class RevoquerAutresSessionsSerializer(serializers.Serializer):
+    refresh = serializers.CharField()
 
 
 class GestionUtilisateurSerializer(serializers.ModelSerializer):

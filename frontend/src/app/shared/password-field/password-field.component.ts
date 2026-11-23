@@ -3,10 +3,11 @@ import { FormControl, ReactiveFormsModule } from '@angular/forms';
 
 import { ForceMotDePasse, forceMotDePasse } from '../../core/utils/mot-de-passe';
 import { IconComponent } from '../icon/icon.component';
+import { TraductionPipe } from '../traduction.pipe';
 
 @Component({
   selector: 'app-password-field',
-  imports: [ReactiveFormsModule, IconComponent],
+  imports: [ReactiveFormsModule, IconComponent, TraductionPipe],
   changeDetection: ChangeDetectionStrategy.Default,
   template: `
     <div class="field">
@@ -23,7 +24,7 @@ import { IconComponent } from '../icon/icon.component';
         <button
           type="button" class="btn btn-icon toggle"
           (click)="visible.set(!visible())"
-          [attr.aria-label]="visible() ? 'Masquer le mot de passe' : 'Afficher le mot de passe'"
+          [attr.aria-label]="(visible() ? 'auth.password.hide' : 'auth.password.show') | t"
         >
           <app-icon [name]="visible() ? 'eye-off' : 'eye'" [size]="18" />
         </button>
@@ -32,7 +33,7 @@ import { IconComponent } from '../icon/icon.component';
       @if (force() && control().value) {
         <div class="force" [attr.data-niveau]="evaluation().niveau" aria-live="polite">
           <span class="barres"><i></i><i></i><i></i><i></i></span>
-          <small>{{ evaluation().libelle }}</small>
+          <small>{{ evaluation().libelle | t }}</small>
         </div>
       }
 
@@ -41,9 +42,9 @@ import { IconComponent } from '../icon/icon.component';
           @if (control().errors?.['serveur']) {
             {{ control().errors?.['serveur'] }}
           } @else if (control().errors?.['required']) {
-            Ce champ est obligatoire.
+            {{ 'auth.password.required' | t }}
           } @else if (control().errors?.['minlength']) {
-            8 caractères minimum.
+            {{ 'auth.password.minimum' | t }}
           }
         </small>
       }

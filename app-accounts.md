@@ -8,7 +8,6 @@ d’audit, ainsi que l’inscription des anciens étudiants. Elle expose une API
 consommée par le frontend Angular.
 
 Les routes de cette application sont préfixées par `/api`.
-
 ## Données principales
 
 - **Utilisateur** : compte de connexion dérivé du modèle Django `AbstractUser`.
@@ -137,9 +136,11 @@ accès aux archives ni aux informations personnelles du demandeur.
 Cette application fournit les comptes, l’authentification, le RBAC, l’audit,
 l’inscription des anciens étudiants et la vérification publique d’authenticité.
 Elle ne réalise pas à elle seule les opérations de numérisation, de classement,
-de paiement, de demande de duplicata ou de gestion des éliminations. Les droits
-correspondants sont définis, mais ces parcours nécessitent leurs API et interfaces
-métier dans les applications concernées.
+de paiement, de demande de duplicata ou de gestion des éliminations. Ces parcours
+sont portés par les applications métier `documents`, `digitization`, `workflow`,
+`conservation` et `core`. Les intégrations qui nécessitent un fournisseur externe
+(paiement, signature électronique et sauvegarde/restauration réelles) restent à
+configurer; le détail du backlog est dans [taches-manquants.md](./taches-manquants.md).
 
 ## Fichiers principaux
 
