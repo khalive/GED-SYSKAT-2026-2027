@@ -1,3 +1,14 @@
+import os
+import platform
+from datetime import timedelta
+from pathlib import Path
+
+import django
+from django.conf import settings
+from django.db import connection
+from django.db.models import Q
+from django.http import FileResponse
+from django.utils import timezone
 from drf_spectacular.utils import OpenApiResponse, extend_schema
 from rest_framework import mixins, status, viewsets
 from rest_framework.decorators import action
@@ -5,19 +16,28 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from apps.documents.permissions import PermissionMetierRequise
-from apps.documents.models import Document
-from apps.documents.services import documents_visibles
+from apps.accounts.audit import journaliser
+from apps.accounts.models import JournalAudit, Utilisateur
+from apps.conservation.models import BordereauElimination
 from apps.digitization.models import LotNumerisation, TacheOCR
 from apps.digitization.services import lots_visibles, taches_ocr_visibles
+from apps.documents.models import Document
+from apps.documents.permissions import PermissionMetierRequise
+from apps.documents.services import documents_visibles
 from apps.workflow.models import DemandeDuplicata
-from apps.conservation.models import BordereauElimination
-from django.db.models import Q
-from django.utils import timezone
-from datetime import timedelta
 
-from .models import Notification, Sauvegarde
-from .serializers import NotificationSerializer, SauvegardeSerializer
+from .backup import (
+    chemin_archive_sauvegarde,
+    creer_sauvegarde,
+    dossier_sauvegardes,
+    restaurer_sauvegarde,
+)
+from .models import ConfigurationSysteme, Notification, Sauvegarde
+from .serializers import (
+    ConfigurationSystemeSerializer,
+    NotificationSerializer,
+    SauvegardeSerializer,
+)
 
 
 class TableauBordAPIView(APIView):
@@ -184,42 +204,145 @@ class SauvegardeViewSet(
     permission_code = "sauvegardes.gerer"
 
     @extend_schema(
-        request=None,
-        responses={
-            501: OpenApiResponse(
-                description="Aucun fournisseur de sauvegarde n'est configuré"
-            ),
-        },
+        responses={201: SauvegardeSerializer},
     )
     @action(detail=False, methods=["post"])
     def lancer(self, request):
+        type_sauvegarde = request.data.get("type") or Sauvegarde.TypeSauvegarde.COMPLETE
+        sauvegarde = creer_sauvegarde(type_sauvegarde, request.user, request)
         return Response(
-            {
-                "detail": (
-                    "Aucun fournisseur de sauvegarde n'est configuré. "
-                    "Aucune sauvegarde n'a été créée ou lancée."
-                )
-            },
-            status=status.HTTP_501_NOT_IMPLEMENTED,
+            self.get_serializer(sauvegarde).data,
+            status=status.HTTP_201_CREATED,
         )
 
     @extend_schema(
         request=None,
-        responses={
-            501: OpenApiResponse(
-                description="La restauration réelle n'est pas configurée"
-            ),
-        },
+        responses={200: OpenApiResponse(description="Restauration effectuée")},
     )
     @action(detail=True, methods=["post"])
     def restaurer(self, request, pk=None):
-        self.get_object()
+        sauvegarde = self.get_object()
+        resultat = restaurer_sauvegarde(sauvegarde, request)
         return Response(
             {
-                "detail": (
-                    "La restauration n'est pas configurée. "
-                    "Aucune donnée n'a été modifiée."
-                )
+                **resultat,
+                "sauvegarde": self.get_serializer(sauvegarde).data,
             },
-            status=status.HTTP_501_NOT_IMPLEMENTED,
+            status=status.HTTP_200_OK,
         )
+
+    @action(detail=True, methods=["get"])
+    def telecharger(self, request, pk=None):
+        sauvegarde = self.get_object()
+        chemin = chemin_archive_sauvegarde(sauvegarde)
+        if not chemin or not chemin.exists():
+            return Response(
+                {"detail": "Archive introuvable sur le disque."},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+        return FileResponse(
+            chemin.open("rb"),
+            as_attachment=True,
+            filename=chemin.name,
+            content_type="application/zip",
+        )
+
+
+def _taille_dossier(chemin: Path) -> tuple[int, int]:
+    if not chemin.exists():
+        return 0, 0
+    total = 0
+    nb = 0
+    for f in chemin.rglob("*"):
+        if f.is_file():
+            try:
+                total += f.stat().st_size
+                nb += 1
+            except OSError:
+                pass
+    return total, nb
+
+
+class SupervisionAPIView(APIView):
+    permission_classes = [IsAuthenticated, PermissionMetierRequise]
+    permission_code = "supervision.consulter"
+
+    def get(self, request):
+        bdd_ok = True
+        try:
+            with connection.cursor() as cursor:
+                cursor.execute("SELECT 1")
+                cursor.fetchone()
+        except Exception:
+            bdd_ok = False
+
+        media_octets, media_fichiers = _taille_dossier(Path(settings.MEDIA_ROOT))
+        backup_octets, backup_fichiers = _taille_dossier(dossier_sauvegardes())
+        derniere = (
+            Sauvegarde.objects.filter(statut=Sauvegarde.Statut.TERMINEE)
+            .order_by("-date")
+            .first()
+        )
+        derniere_data = SauvegardeSerializer(derniere).data if derniere else None
+
+        return Response(
+            {
+                "bdd": {
+                    "operationnelle": bdd_ok,
+                    "moteur": settings.DATABASES["default"]["ENGINE"].rsplit(".", 1)[-1],
+                    "nom": str(settings.DATABASES["default"].get("NAME", "")),
+                },
+                "stockage": {
+                    "media_octets": media_octets,
+                    "media_fichiers": media_fichiers,
+                    "sauvegardes_octets": backup_octets,
+                    "sauvegardes_fichiers": backup_fichiers,
+                },
+                "compteurs": {
+                    "utilisateurs_total": Utilisateur.objects.count(),
+                    "utilisateurs_actifs": Utilisateur.objects.filter(is_active=True).count(),
+                    "documents_total": Document.objects.count(),
+                    "lots_total": LotNumerisation.objects.count(),
+                    "taches_ocr_echec": TacheOCR.objects.filter(
+                        statut=TacheOCR.Statut.ECHEC
+                    ).count(),
+                    "evenements_audit": JournalAudit.objects.count(),
+                    "sauvegardes_terminees": Sauvegarde.objects.filter(
+                        statut=Sauvegarde.Statut.TERMINEE
+                    ).count(),
+                },
+                "derniere_sauvegarde": derniere_data,
+                "environnement": {
+                    "python": platform.python_version(),
+                    "django": django.get_version(),
+                    "systeme": platform.system(),
+                    "mode_maintenance": ConfigurationSysteme.obtenir().mode_maintenance,
+                },
+            }
+        )
+
+
+class ConfigurationSystemeAPIView(APIView):
+    permission_classes = [IsAuthenticated, PermissionMetierRequise]
+    permission_code = "systeme.parametres.gerer"
+
+    def get(self, request):
+        config = ConfigurationSysteme.obtenir()
+        return Response(ConfigurationSystemeSerializer(config).data)
+
+    def patch(self, request):
+        config = ConfigurationSysteme.obtenir()
+        serializer = ConfigurationSystemeSerializer(
+            config, data=request.data, partial=True
+        )
+        serializer.is_valid(raise_exception=True)
+        serializer.save(modifie_par=request.user)
+        journaliser(
+            request,
+            JournalAudit.Action.MODIFICATION,
+            utilisateur=request.user,
+            entite="ConfigurationSysteme",
+            id_cible=config.pk,
+            details={"champs": list(serializer.validated_data.keys())},
+        )
+        return Response(serializer.data)

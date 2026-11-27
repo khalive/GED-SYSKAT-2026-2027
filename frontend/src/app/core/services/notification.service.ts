@@ -43,6 +43,43 @@ export class NotificationService {
 
   private suivant = 0;
 
+  private jouerSon(type: TypeNotification): void {
+    try {
+      const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      if (!AudioCtx) return;
+      const ctx = new AudioCtx();
+      if (ctx.state === 'suspended') {
+        ctx.resume();
+      }
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+
+      const maintenant = ctx.currentTime;
+      if (type === 'erreur') {
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(320, maintenant);
+        osc.frequency.setValueAtTime(240, maintenant + 0.1);
+        gain.gain.setValueAtTime(0.12, maintenant);
+        gain.gain.exponentialRampToValueAtTime(0.001, maintenant + 0.3);
+        osc.start(maintenant);
+        osc.stop(maintenant + 0.3);
+      } else {
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(587.33, maintenant);
+        osc.frequency.setValueAtTime(880, maintenant + 0.08);
+        gain.gain.setValueAtTime(0.08, maintenant);
+        gain.gain.exponentialRampToValueAtTime(0.001, maintenant + 0.25);
+        osc.start(maintenant);
+        osc.stop(maintenant + 0.25);
+      }
+      setTimeout(() => ctx.close(), 500);
+    } catch {
+      // Audio ignoré si bloqué ou indisponible
+    }
+  }
+
   afficher(type: TypeNotification, message: string, duree = 5000): void {
     const notif: Notification = {
       id: ++this.suivant,
@@ -54,6 +91,7 @@ export class NotificationService {
     };
     this._liste.update((l) => [...l, notif]);
     this._historique.update((h) => [notif, ...h].slice(0, 20));
+    this.jouerSon(type);
     window.setTimeout(() => this.fermer(notif.id), duree);
   }
 

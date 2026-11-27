@@ -72,6 +72,38 @@ class Sauvegarde(models.Model):
     def __str__(self):
         return f"Sauvegarde {self.get_type_display()} du {self.date:%d/%m/%Y %H:%M}"
 
-    def restaurer(self):
-        """La restauration réelle (pg_restore + copie des fichiers) viendra à l'étape déploiement."""
-        raise NotImplementedError("Restauration à implémenter à l'étape de déploiement.")
+
+class ConfigurationSysteme(models.Model):
+    """Paramètres globaux de la plateforme GED (singleton)."""
+
+    class FrequenceSauvegarde(models.TextChoices):
+        QUOTIDIENNE = "quotidienne", "Quotidienne"
+        HEBDOMADAIRE = "hebdomadaire", "Hebdomadaire"
+        MENSUELLE = "mensuelle", "Mensuelle"
+
+    nom_plateforme = models.CharField(max_length=120, default="GED ENG")
+    taille_max_fichier_mo = models.PositiveIntegerField(default=25)
+    retention_sauvegardes_jours = models.PositiveIntegerField(default=30)
+    sauvegarde_auto_active = models.BooleanField(default=True)
+    frequence_sauvegarde = models.CharField(
+        max_length=20,
+        choices=FrequenceSauvegarde.choices,
+        default=FrequenceSauvegarde.QUOTIDIENNE,
+    )
+    mode_maintenance = models.BooleanField(default=False)
+    date_modification = models.DateTimeField(auto_now=True)
+    modifie_par = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="configurations_modifiees",
+    )
+
+    class Meta:
+        verbose_name = "Configuration système"
+
+    @classmethod
+    def obtenir(cls):
+        obj, _ = cls.objects.get_or_create(pk=1)
+        return obj

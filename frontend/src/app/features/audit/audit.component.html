@@ -6,6 +6,7 @@
       <p>{{ 'audit.description' | t }}</p>
     </div>
     <div class="audit-actions">
+      <button type="button" class="btn-secondary" (click)="appliquerFiltres()">Actualiser</button>
       @if (auth.hasPermission('audit.exporter')) {
         <button type="button" class="btn-primary" (click)="exporter()">{{ 'audit.export' | t }}</button>
       }

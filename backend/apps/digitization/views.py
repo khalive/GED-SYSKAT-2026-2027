@@ -2,7 +2,8 @@ from django.shortcuts import get_object_or_404
 from drf_spectacular.utils import OpenApiExample, OpenApiResponse, extend_schema
 from rest_framework import mixins, status, viewsets
 from rest_framework.decorators import action
-from rest_framework.exceptions import NotFound
+from rest_framework.exceptions import NotFound, ValidationError
+from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -17,10 +18,12 @@ from .serializers import (
     TacheOCRSerializer,
 )
 from .services import (
+    archiver_lot,
     changer_statut_lot,
     creer_controle,
     creer_lot,
     creer_tache_ocr,
+    importer_fichiers_dans_lot,
     lots_visibles,
     relancer_tache_ocr,
     taches_ocr_visibles,
@@ -40,6 +43,7 @@ class LotNumerisationViewSet(
 ):
     queryset = LotNumerisation.objects.none()
     serializer_class = LotNumerisationSerializer
+    parser_classes = [MultiPartParser, FormParser, JSONParser]
     permission_classes = [IsAuthenticated, PermissionMetierRequise]
     filterset_fields = ["statut", "operateur", "date_debut"]
     search_fields = ["numero_lot", "operateur__username"]
@@ -50,8 +54,10 @@ class LotNumerisationViewSet(
         cible = self.request.data.get("statut")
         if self.action in {"list", "retrieve"}:
             self.permission_code = "lots.consulter"
-        elif self.action == "create":
+        elif self.action in {"create", "importer"}:
             self.permission_code = "lots.creer"
+        elif self.action == "archiver":
+            self.permission_code = "documents.classer"
         elif self.action == "changer_statut":
             self.permission_code = (
                 "lots.creer"
@@ -117,6 +123,50 @@ class LotNumerisationViewSet(
         lot = self.get_object()
         lot = changer_statut_lot(lot, request.data.get("statut"), request)
         return Response(self.get_serializer(lot).data)
+
+    @extend_schema(
+        tags=TAG_LOTS,
+        summary="Importer des documents dans un lot",
+        description="Permission requise : `lots.creer`. Importe un ou plusieurs fichiers et déclenche l'OCR en arrière-plan.",
+        responses={201: OpenApiResponse(description="Documents importés avec succès.")},
+    )
+    @action(detail=True, methods=["post"], url_path="importer", parser_classes=[MultiPartParser, FormParser])
+    def importer(self, request, pk=None):
+        lot = self.get_object()
+        fichiers = request.FILES.getlist("fichiers") or request.FILES.getlist("fichier")
+        if not fichiers and "fichier" in request.FILES:
+            fichiers = [request.FILES["fichier"]]
+        if not fichiers:
+            raise ValidationError({"fichier": ["Aucun fichier n'a été fourni pour l'import."]})
+        docs = importer_fichiers_dans_lot(lot, fichiers, request)
+        lot.refresh_from_db()
+        return Response(
+            {
+                "detail": f"{len(docs)} document(s) importé(s).",
+                "nb_documents_importes": lot.nb_documents_importes,
+                "progression": lot.calculer_progression(),
+                "statut": lot.statut,
+            },
+            status=status.HTTP_201_CREATED,
+        )
+
+    @extend_schema(
+        tags=TAG_LOTS,
+        summary="Archiver les documents d'un lot validé",
+        description="Permission requise : `documents.classer`. Passe les documents du lot validé au statut archivé.",
+        responses={200: OpenApiResponse(description="Lot archivé.")},
+    )
+    @action(detail=True, methods=["post"], url_path="archiver")
+    def archiver(self, request, pk=None):
+        lot = self.get_object()
+        nb = archiver_lot(lot, request)
+        return Response(
+            {
+                "detail": f"{nb} document(s) archivé(s).",
+                "nb_documents_archives": nb,
+                "lot": self.get_serializer(lot).data,
+            }
+        )
 
 
 class ControlesQualiteView(APIView):

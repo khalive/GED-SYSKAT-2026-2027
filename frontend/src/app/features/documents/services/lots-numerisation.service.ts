@@ -34,4 +34,34 @@ export class LotsNumerisationService {
       { statut },
     );
   }
+
+  importerDocuments(id: number, fichiers: File[]): Observable<{
+    detail: string;
+    nb_documents_importes: number;
+    progression: number;
+    statut: LotNumerisation['statut'];
+  }> {
+    const formData = new FormData();
+    for (const f of fichiers) {
+      formData.append('fichiers', f);
+    }
+    return this.http.post<{
+      detail: string;
+      nb_documents_importes: number;
+      progression: number;
+      statut: LotNumerisation['statut'];
+    }>(`${this.base}/lots-numerisation/${id}/importer/`, formData);
+  }
+
+  archiverLot(id: number): Observable<{
+    detail: string;
+    nb_documents_archives: number;
+    lot: LotNumerisation;
+  }> {
+    return this.http.post<{
+      detail: string;
+      nb_documents_archives: number;
+      lot: LotNumerisation;
+    }>(`${this.base}/lots-numerisation/${id}/archiver/`, {});
+  }
 }

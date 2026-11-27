@@ -7,6 +7,8 @@ class LotNumerisationSerializer(serializers.ModelSerializer):
     operateur_nom = serializers.CharField(source="operateur.username", read_only=True)
     nb_documents_importes = serializers.SerializerMethodField()
     progression = serializers.SerializerMethodField()
+    score_ocr_moyen = serializers.SerializerMethodField()
+    tous_archives = serializers.SerializerMethodField()
 
     class Meta:
         model = LotNumerisation
@@ -19,6 +21,8 @@ class LotNumerisationSerializer(serializers.ModelSerializer):
             "nb_documents_prevus",
             "nb_documents_importes",
             "progression",
+            "score_ocr_moyen",
+            "tous_archives",
             "statut",
         )
         read_only_fields = (
@@ -27,6 +31,8 @@ class LotNumerisationSerializer(serializers.ModelSerializer):
             "operateur_nom",
             "nb_documents_importes",
             "progression",
+            "score_ocr_moyen",
+            "tous_archives",
             "statut",
         )
 
@@ -39,6 +45,19 @@ class LotNumerisationSerializer(serializers.ModelSerializer):
     def get_nb_documents_importes(self, lot: LotNumerisation) -> int:
         annotation = getattr(lot, "nb_documents_importes_count", None)
         return annotation if annotation is not None else lot.documents.count()
+
+    def get_score_ocr_moyen(self, lot: LotNumerisation) -> float | None:
+        scores = list(
+            TacheOCR.objects.filter(
+                document__lot=lot, confiance__isnull=False
+            ).values_list("confiance", flat=True)
+        )
+        if not scores:
+            return None
+        return round(sum(float(s) for s in scores) / len(scores), 1)
+
+    def get_tous_archives(self, lot: LotNumerisation) -> bool:
+        return lot.documents.exists() and not lot.documents.exclude(statut="archive").exists()
 
 
 class ChangerStatutLotSerializer(serializers.Serializer):
@@ -87,6 +106,12 @@ class TacheOCRSerializer(serializers.ModelSerializer):
     document_reference = serializers.CharField(
         source="document.reference", read_only=True
     )
+    document_titre = serializers.CharField(
+        source="document.titre", read_only=True
+    )
+    lot = serializers.IntegerField(
+        source="document.lot_id", read_only=True, allow_null=True
+    )
 
     class Meta:
         model = TacheOCR
@@ -94,6 +119,8 @@ class TacheOCRSerializer(serializers.ModelSerializer):
             "id",
             "document",
             "document_reference",
+            "document_titre",
+            "lot",
             "langue",
             "statut",
             "confiance",

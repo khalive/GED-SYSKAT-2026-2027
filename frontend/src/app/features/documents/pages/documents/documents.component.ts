@@ -1,4 +1,4 @@
-import { HttpErrorResponse } from '@angular/common/http';
+import { HttpErrorResponse, HttpResponse } from '@angular/common/http';
 import { Component, inject, signal } from '@angular/core';
 import {
   FormControl,
@@ -25,6 +25,7 @@ import {
 import { DocumentsService } from '../../services/documents.service';
 import { DossiersService } from '../../services/dossiers.service';
 import { TypesDocumentsService } from '../../services/types-documents.service';
+import { VersionsService } from '../../services/versions.service';
 
 type ValeurMetadonnee = string | number | boolean | null;
 
@@ -127,6 +128,10 @@ type ValeurMetadonnee = string | number | boolean | null;
                 <label class="field"><span>{{ 'documents.classification' | t }}</span>
                   <select formControlName="classification"><option value="public">{{ 'documents.public' | t }}</option><option value="interne">{{ 'documents.internal' | t }}</option><option value="confidentiel">{{ 'documents.confidential' | t }}</option></select>
                 </label>
+                <label class="field file-field"><span>{{ 'document-detail.file' | t }} (PDF, TIFF, JPG, PNG)</span>
+                  <input class="sans-icone" type="file" accept=".pdf,.tif,.tiff,.jpg,.jpeg,.png" (change)="choisirFichier($event)" />
+                  @if (fichier(); as f) { <small class="aide-champ">{{ f.name }}</small> }
+                </label>
               </div>
 
               @if (champs().length > 0) {
@@ -183,6 +188,7 @@ export class DocumentsComponent {
   private readonly service = inject(DocumentsService);
   private readonly typesService = inject(TypesDocumentsService);
   private readonly dossiersService = inject(DossiersService);
+  private readonly versionsService = inject(VersionsService);
   private readonly notifications = inject(NotificationService);
   private readonly auth = inject(AuthService);
 
@@ -190,6 +196,7 @@ export class DocumentsComponent {
   protected readonly types = signal<TypeDocumentListe[]>([]);
   protected readonly dossiers = signal<Dossier[]>([]);
   protected readonly champs = signal<ChampMetadonnee[]>([]);
+  protected readonly fichier = signal<File | null>(null);
   protected readonly page = signal(1);
   protected readonly pageSuivante = signal(false);
   protected readonly recherche = signal('');
@@ -323,6 +330,11 @@ export class DocumentsComponent {
     return libelles[statut];
   }
 
+  protected choisirFichier(event: Event): void {
+    const input = event.target;
+    this.fichier.set(input instanceof HTMLInputElement ? input.files?.[0] ?? null : null);
+  }
+
   protected creer(): void {
     if (this.form.invalid) {
       this.form.markAllAsTouched();
@@ -344,19 +356,33 @@ export class DocumentsComponent {
       classification: values.classification,
       metadonnees: meta,
     };
+    const fichierJoint = this.fichier();
     this.sauvegarde.set(true);
     this.service.creer(data).subscribe({
-      next: () => {
-        this.sauvegarde.set(false);
-        this.notifications.succes('Fiche documentaire créée.');
-        this.formulaireOuvert.set(false);
-        this.form.reset({
-          reference: '', titre: '', titre_ar: '', type_document: null, dossier: null,
-          langue: 'fr', annee_document: null, classification: 'interne',
-        });
-        this.champs.set([]);
-        this.effacerChampsMetadata();
-        this.charger();
+      next: (nouveauDoc) => {
+        if (fichierJoint) {
+          this.versionsService.creer(nouveauDoc.id, fichierJoint, 'Version initiale').subscribe({
+            next: (event) => {
+              if (event instanceof HttpResponse) {
+                this.sauvegarde.set(false);
+                this.notifications.succes('Document créé et fichier téléversé avec succès.');
+                this.reinitialiserFormulaire();
+                this.charger();
+              }
+            },
+            error: (err: HttpErrorResponse) => {
+              this.sauvegarde.set(false);
+              this.notifications.avertissement('Fiche créée, mais le téléversement du fichier a échoué : ' + messageApi(err, 'format ou taille invalide.'));
+              this.reinitialiserFormulaire();
+              this.charger();
+            },
+          });
+        } else {
+          this.sauvegarde.set(false);
+          this.notifications.succes('Fiche documentaire créée.');
+          this.reinitialiserFormulaire();
+          this.charger();
+        }
       },
       error: (err: HttpErrorResponse) => {
         this.sauvegarde.set(false);
@@ -372,6 +398,17 @@ export class DocumentsComponent {
         this.notifications.erreur(messageApi(err, 'Impossible de créer la fiche.'));
       },
     });
+  }
+
+  private reinitialiserFormulaire(): void {
+    this.formulaireOuvert.set(false);
+    this.form.reset({
+      reference: '', titre: '', titre_ar: '', type_document: null, dossier: null,
+      langue: 'fr', annee_document: null, classification: 'interne',
+    });
+    this.fichier.set(null);
+    this.champs.set([]);
+    this.effacerChampsMetadata();
   }
 
   private effacerChampsMetadata(): void {

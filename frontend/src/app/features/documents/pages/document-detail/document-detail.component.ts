@@ -53,12 +53,12 @@ import { VersionsService } from '../../services/versions.service';
           <header class="section-heading"><div><h2 class="card-titre">{{ 'document-detail.versions' | t }}</h2><p class="muted">{{ 'document-detail.authenticated-download' | t }}</p></div>
             @if (peutAjouterVersion()) {
               <div class="upload">
-                <label class="file-label">{{ 'document-detail.choose-file' | t }}
-                  <input type="file" accept=".pdf,.tif,.tiff,.jpg,.jpeg,.png" (change)="choisirFichier($event)" />
+                <label class="file-label">{{ fichier() ? fichier()!.name : ('document-detail.choose-file' | t) }}
+                  <input #fileInput type="file" accept=".pdf,.tif,.tiff,.jpg,.jpeg,.png" (change)="choisirFichier($event)" />
                 </label>
                 <input class="comment" type="text" [attr.aria-label]="'document-detail.comment' | t" [placeholder]="'document-detail.optional-comment' | t"
                        [value]="commentaire()" (input)="commentaire.set(lireValeur($event))" />
-                <button type="button" class="btn btn-primary" [disabled]="!fichier() || progression() !== null" (click)="televerser()">{{ 'document-detail.upload' | t }}</button>
+                <button type="button" class="btn btn-primary" [disabled]="!fichier() || progression() !== null" (click)="televerser(fileInput)">{{ 'document-detail.upload' | t }}</button>
               </div>
             }
           </header>
@@ -272,7 +272,7 @@ export class DocumentDetailComponent implements OnDestroy {
     });
   }
 
-  protected televerser(): void {
+  protected televerser(inputFichier?: HTMLInputElement): void {
     const fichier = this.fichier();
     if (!fichier) return;
     this.progression.set(0);
@@ -283,6 +283,7 @@ export class DocumentDetailComponent implements OnDestroy {
         } else if (event instanceof HttpResponse) {
           this.notifications.succes(this.traductions.traduire('document-detail.uploaded'));
           this.fichier.set(null);
+          if (inputFichier) inputFichier.value = '';
           this.commentaire.set('');
           this.progression.set(null);
           this.chargerVersions();

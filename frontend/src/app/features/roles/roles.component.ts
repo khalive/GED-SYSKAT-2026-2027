@@ -147,6 +147,7 @@ export class RolesComponent {
       ressource: permission.ressource,
       action: permission.action,
     });
+    this.notifications.info(`Modification de la permission : ${permission.code}`);
   }
 
   protected annulerEditionPermission(): void {

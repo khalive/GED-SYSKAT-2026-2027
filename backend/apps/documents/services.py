@@ -108,6 +108,15 @@ def documents_visibles(utilisateur):
         queryset = queryset.exclude(type_document__confidentiel=True)
     if utilisateur.type_utilisateur in {"ancien_etudiant", "externe"}:
         queryset = queryset.none()
+    if (
+        utilisateur.roles.filter(code="archiviste").exists()
+        and not utilisateur.roles.filter(code__in={"administrateur", "super_administrateur"}).exists()
+        and not utilisateur.is_superuser
+    ):
+        queryset = queryset.filter(
+            lot__isnull=False,
+            lot__statut="valide",
+        )
     return queryset.distinct()
 
 

@@ -9,8 +9,8 @@
       <h2>{{ u.first_name }} {{ u.last_name }}</h2>
       <p class="muted">{{ '@' + u.username }} · {{ u.email }}</p>
       <div class="chips">
-        <span class="chip">{{ typeLibelle() | t }}</span>
-        @for (r of u.roles; track r.id) { <span class="chip chip-neutre">{{ r.libelle }}</span> }
+        @if (typeLibelle()) { <span class="chip">{{ typeLibelle() | t }}</span> }
+        @for (r of autresRoles(); track r.id) { <span class="chip chip-neutre">{{ r.libelle }}</span> }
       </div>
     </div>
   </section>

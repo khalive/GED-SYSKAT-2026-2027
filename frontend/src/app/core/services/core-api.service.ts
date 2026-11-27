@@ -3,7 +3,13 @@ import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 
 import { environment } from '../../../environments/environment';
-import { NotificationPage, Sauvegarde, SauvegardePage } from '../models/core.models';
+import {
+  ConfigurationSysteme,
+  NotificationPage,
+  Sauvegarde,
+  SauvegardePage,
+  SupervisionSysteme,
+} from '../models/core.models';
 
 @Injectable({ providedIn: 'root' })
 export class CoreApiService {
@@ -30,7 +36,33 @@ export class CoreApiService {
     return this.http.post(`${this.base}/sauvegardes/lancer/`, { type });
   }
 
-  restaurerSauvegarde(id: number): Observable<unknown> {
-    return this.http.post(`${this.base}/sauvegardes/${id}/restaurer/`, {});
+  restaurerSauvegarde(id: number): Observable<{ detail: string; sauvegarde: Sauvegarde }> {
+    return this.http.post<{ detail: string; sauvegarde: Sauvegarde }>(
+      `${this.base}/sauvegardes/${id}/restaurer/`,
+      {},
+    );
+  }
+
+  telechargerSauvegarde(id: number): Observable<Blob> {
+    return this.http.get(`${this.base}/sauvegardes/${id}/telecharger/`, {
+      responseType: 'blob',
+    });
+  }
+
+  supervision(): Observable<SupervisionSysteme> {
+    return this.http.get<SupervisionSysteme>(`${this.base}/supervision/`);
+  }
+
+  parametresSysteme(): Observable<ConfigurationSysteme> {
+    return this.http.get<ConfigurationSysteme>(`${this.base}/parametres-systeme/`);
+  }
+
+  majParametresSysteme(
+    payload: Partial<ConfigurationSysteme>,
+  ): Observable<ConfigurationSysteme> {
+    return this.http.patch<ConfigurationSysteme>(
+      `${this.base}/parametres-systeme/`,
+      payload,
+    );
   }
 }

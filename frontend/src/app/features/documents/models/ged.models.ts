@@ -159,6 +159,8 @@ export interface LotNumerisation {
   nb_documents_prevus: number;
   nb_documents_importes: number;
   progression: number;
+  score_ocr_moyen?: number | null;
+  tous_archives?: boolean;
   statut: 'cree' | 'en_cours' | 'en_controle' | 'valide' | 'rejete';
 }
 
@@ -189,6 +191,8 @@ export interface TacheOCR {
   id: number;
   document: number;
   document_reference: string;
+  document_titre?: string;
+  lot?: number | null;
   langue: 'fra' | 'ara' | 'ara+fra';
   statut: 'en_attente' | 'en_cours' | 'terminee' | 'echec';
   confiance: number | null;

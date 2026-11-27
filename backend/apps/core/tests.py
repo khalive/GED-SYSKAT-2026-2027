@@ -58,13 +58,55 @@ class CoreAPITests(APITestCase):
         notification.refresh_from_db()
         self.assertTrue(notification.lue)
 
-    def test_lancement_de_sauvegarde_refuse_sans_fournisseur(self):
+    def test_lancement_telechargement_et_restauration_sauvegarde(self):
         self.client.force_authenticate(self.user)
 
-        response = self.client.post(reverse("sauvegarde-lancer"), {}, format="json")
+        response = self.client.post(
+            reverse("sauvegarde-lancer"), {"type": "base_donnees"}, format="json"
+        )
 
-        self.assertEqual(response.status_code, 501)
-        self.assertFalse(Sauvegarde.objects.exists())
+        self.assertEqual(response.status_code, 201)
+        sauvegarde_id = response.data["id"]
+        self.assertEqual(response.data["statut"], "terminee")
+        self.assertTrue(response.data["verifiee"])
+        self.assertTrue(response.data["telechargeable"])
+
+        restore = self.client.post(
+            reverse("sauvegarde-restaurer", args=[sauvegarde_id]), {}, format="json"
+        )
+        self.assertEqual(restore.status_code, 200)
+        self.assertTrue(restore.data["bdd_restauree"])
+
+        dl = self.client.get(reverse("sauvegarde-telecharger", args=[sauvegarde_id]))
+        self.assertEqual(dl.status_code, 200)
+        contenu = b"".join(dl.streaming_content)
+        self.assertGreater(len(contenu), 0)
+
+    def test_supervision_et_parametres_systeme_requierent_permissions(self):
+        self.client.force_authenticate(self.user)
+        self.assertEqual(self.client.get(reverse("supervision")).status_code, 403)
+        self.assertEqual(self.client.get(reverse("parametres-systeme")).status_code, 403)
+
+        role = Role.objects.get(code="core-admin")
+        for code in ("supervision.consulter", "systeme.parametres.gerer"):
+            perm, _ = Permission.objects.get_or_create(
+                code=code,
+                defaults={"ressource": code.rsplit(".", 1)[0], "action": code.rsplit(".", 1)[1]},
+            )
+            role.permissions.add(perm)
+
+        sup = self.client.get(reverse("supervision"))
+        self.assertEqual(sup.status_code, 200)
+        self.assertTrue(sup.data["bdd"]["operationnelle"])
+
+        cfg = self.client.patch(
+            reverse("parametres-systeme"),
+            {"nom_plateforme": "GED TEST", "retention_sauvegardes_jours": 45},
+            format="json",
+        )
+        self.assertEqual(cfg.status_code, 200)
+        self.assertEqual(cfg.data["nom_plateforme"], "GED TEST")
+        self.assertEqual(cfg.data["retention_sauvegardes_jours"], 45)
 
     def test_tableau_bord_refuse_sans_permission(self):
         self.client.force_authenticate(self.user)

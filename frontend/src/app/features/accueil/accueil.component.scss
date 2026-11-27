@@ -7,7 +7,7 @@
 .resume { margin: 0; opacity: .9; }
 .hero .btn-secondary { background: rgb(255 255 255 / 14%); color: #fff; border-color: rgb(255 255 255 / 30%); }
 
-.tuiles { grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); margin-bottom: 1.1rem; }
+.tuiles { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-bottom: 1.1rem; }
 .tuile { display: flex; flex-direction: column; gap: .35rem; app-icon { color: var(--brand); } }
 .valeur { font-size: 1.5rem; font-weight: 700; letter-spacing: -.02em; &.mail { font-size: 1rem; overflow-wrap: anywhere; } }
 .deux { grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); }
@@ -32,7 +32,10 @@
 .action-lien { display: flex; align-items: center; justify-content: space-between; gap: .5rem; padding: .8rem 1rem; border: 1px solid var(--border); border-radius: var(--r-md); color: var(--text); text-decoration: none; font-weight: 600; }
 .action-lien:hover { border-color: var(--brand); color: var(--brand); }
 
+.actions-espace { margin-top: 1rem; }
+
 @media (max-width: 640px) {
+  .tuiles { grid-template-columns: 1fr; }
   .tableau-controles, .tableau-controles label, .tableau-controles select, .tableau-controles .btn { width: 100%; }
   .tableau-controles .btn { justify-content: center; }
   .indicateurs, .actions { grid-template-columns: 1fr; }

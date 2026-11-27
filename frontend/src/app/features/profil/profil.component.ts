@@ -35,6 +35,17 @@ export class ProfilComponent {
   protected readonly revoquerSessions = signal(false);
 
   protected readonly typeLibelle = computed(() => LIBELLES_TYPE[this.user()?.type_utilisateur ?? ''] ?? '');
+  protected readonly autresRoles = computed(() => {
+    const u = this.user();
+    if (!u) return [];
+    const typeLib = (this.typeLibelle() || '').trim().toLowerCase();
+    const typeCode = (u.type_utilisateur || '').trim().toLowerCase();
+    return (u.roles || []).filter(
+      (r) =>
+        r.code.trim().toLowerCase() !== typeCode &&
+        r.libelle.trim().toLowerCase() !== typeLib,
+    );
+  });
   protected readonly initiales = computed(() => {
     const u = this.user();
     const nom = (u && `${u.first_name} ${u.last_name}`.trim()) || u?.username || '';

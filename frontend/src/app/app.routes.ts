@@ -146,9 +146,15 @@ export const routes: Routes = [
       },
       {
         path: 'systeme',
-        title: 'Sauvegardes · GED ENG',
+        title: 'Système & Sauvegardes · GED ENG',
         canActivate: [permissionGuard],
-        data: { permission: 'sauvegardes.gerer' },
+        data: {
+          permissions: [
+            'sauvegardes.gerer',
+            'supervision.consulter',
+            'systeme.parametres.gerer',
+          ],
+        },
         loadComponent: () =>
           import('./features/core/systeme.component').then((m) => m.SystemeComponent),
       },

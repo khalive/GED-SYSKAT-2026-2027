@@ -51,17 +51,37 @@ export class ShellComponent {
     ].some((permission) => this.auth.hasPermission(permission)),
   );
   protected readonly peutGererSauvegardes = computed(() =>
-    this.auth.hasPermission('sauvegardes.gerer'),
+    [
+      'sauvegardes.gerer',
+      'supervision.consulter',
+      'systeme.parametres.gerer',
+    ].some((permission) => this.auth.hasPermission(permission)),
   );
 
-  protected readonly peutConsulterDocuments = computed(() =>
-    this.auth.hasPermission('document.consulter'),
+  private readonly peutAfficherLiensDocumentaires = computed(() => {
+    const user = this.auth.user();
+    if (!user) return false;
+    if (user.is_staff && user.roles.length === 0) return true;
+    const codes = user.roles.map((r) => r.code);
+    const rolesAutorises = [
+      'administrateur',
+      'super_administrateur',
+      'direction',
+      'scolarite',
+      'agent_rh',
+      'financier',
+    ];
+    return codes.some((code) => rolesAutorises.includes(code));
+  });
+
+  protected readonly peutConsulterDocuments = computed(
+    () => this.peutAfficherLiensDocumentaires() && this.auth.hasPermission('document.consulter'),
   );
-  protected readonly peutConsulterTypes = computed(() =>
-    this.auth.hasPermission('type_document.consulter'),
+  protected readonly peutConsulterTypes = computed(
+    () => this.peutAfficherLiensDocumentaires() && this.auth.hasPermission('type_document.consulter'),
   );
-  protected readonly peutConsulterDossiers = computed(() =>
-    this.auth.hasPermission('dossier.consulter'),
+  protected readonly peutConsulterDossiers = computed(
+    () => this.peutAfficherLiensDocumentaires() && this.auth.hasPermission('dossier.consulter'),
   );
   protected readonly peutConsulterNumerisation = computed(
     () =>

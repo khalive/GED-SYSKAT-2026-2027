@@ -235,12 +235,19 @@ class VersionDocument(models.Model):
 
     def calculer_empreinte(self):
         sha = hashlib.sha256()
-        self.fichier.open("rb")
+        deja_commite = getattr(self.fichier, "_committed", True)
+        if deja_commite:
+            self.fichier.open("rb")
+        else:
+            self.fichier.seek(0)
         try:
             for bloc in self.fichier.chunks():
                 sha.update(bloc)
         finally:
-            self.fichier.close()
+            if deja_commite:
+                self.fichier.close()
+            else:
+                self.fichier.seek(0)
         return sha.hexdigest()
 
     def save(self, *args, **kwargs):

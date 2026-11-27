@@ -16,12 +16,6 @@
     <article class="card tuile">
       <app-icon name="key" /><span class="valeur">{{ u.permissions.length }}</span><span class="muted">{{ 'home.permissions-count' | t }}</span>
     </article>
-    <article class="card tuile">
-      <app-icon name="globe" /><span class="valeur">{{ u.langue === 'ar' ? ('language.ar' | t) : ('language.fr' | t) }}</span><span class="muted">{{ 'home.interface-language' | t }}</span>
-    </article>
-    <article class="card tuile">
-      <app-icon name="mail" /><span class="valeur mail">{{ u.email }}</span><span class="muted">{{ 'home.email' | t }}</span>
-    </article>
   </section>
 
   @if (auth.hasPermission('tableau_bord.consulter')) {
@@ -114,6 +108,29 @@
         </div>
       }
     }
+  </section>
+  } @else if (auth.hasPermission('sauvegardes.gerer') || auth.hasPermission('audit.consulter')) {
+  <section class="card tableau-bord">
+    <div class="tableau-entete">
+      <div>
+        <p class="kicker">{{ 'home.dashboard-kicker' | t }}</p>
+        <h2 class="card-titre">{{ 'home.priority-actions' | t }}</h2>
+      </div>
+    </div>
+    <div class="grille actions actions-espace">
+      @if (auth.hasPermission('sauvegardes.gerer')) {
+        <a routerLink="/systeme" class="action-lien">
+          {{ 'shell.backups' | t }}
+          <app-icon name="chevron-right" />
+        </a>
+      }
+      @if (auth.hasPermission('audit.consulter')) {
+        <a routerLink="/audit" class="action-lien">
+          {{ 'shell.audit' | t }}
+          <app-icon name="chevron-right" />
+        </a>
+      }
+    </div>
   </section>
   }
 
