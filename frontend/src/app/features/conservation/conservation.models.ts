@@ -30,6 +30,7 @@ export interface BordereauElimination {
   numero: string;
   date_creation: string;
   statut: 'brouillon' | 'valide' | 'rejete' | 'execute';
+  motif_rejet: string;
   etabli_par: number;
   etabli_par_nom: string;
   lignes: LigneBordereau[];

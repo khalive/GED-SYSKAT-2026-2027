@@ -1,35 +1,95 @@
 <section class="profile-page">
   <header class="profile-heading">
     <div>
-      <span class="kicker">Espace alumni</span>
-      <h1>Mon parcours étudiant</h1>
-      <p>Consultez et mettez à jour les informations associées à votre ancien cursus.</p>
+      <span class="kicker">{{ 'alumni.kicker' | t }}</span>
+      <h1>{{ 'alumni.title' | t }}</h1>
+      <p>{{ 'alumni.subtitle' | t }}</p>
     </div>
-    <span class="profile-icon"><app-icon name="graduation-cap" [size]="24" /></span>
+    <div class="heading-actions">
+      <a routerLink="/demandes" class="btn-primary link-btn">
+        <app-icon name="inbox" [size]="17" />
+        {{ 'alumni.my-requests' | t }}
+      </a>
+      <span class="profile-icon"><app-icon name="graduation-cap" [size]="24" /></span>
+    </div>
   </header>
 
   @if (chargement()) {
-    <div class="state" role="status"><span class="loader"></span>Chargement de votre profil…</div>
+  <div class="state" role="status"><span class="loader"></span>{{ 'alumni.loading' | t }}</div>
   } @else if (erreur() && !form.dirty) {
-    <div class="state error" role="alert"><app-icon name="alert" [size]="20" />{{ erreur() }}</div>
+  <div class="state error" role="alert"><app-icon name="alert" [size]="20" />{{ erreur() }}</div>
   } @else {
-    <form class="profile-card" [formGroup]="form" (ngSubmit)="enregistrer()">
-      <div class="card-heading"><div><h2>Informations académiques</h2><p>Ces données aident à vérifier votre parcours.</p></div>
-        <span class="secure"><app-icon name="lock" [size]="15" /> Données protégées</span></div>
+  <section class="profile-card">
+    <div class="card-heading">
+      <div>
+        <h2>{{ 'alumni.academic-info' | t }}</h2>
+        <p>{{ 'alumni.academic-desc' | t }}</p>
+      </div>
+      <button class="btn-primary" type="button" (click)="formulaireOuvert.set(true)">
+        {{ 'users.edit' | t }}
+      </button>
+    </div>
+    <dl class="field-grid">
+      <div><dt>{{ 'profile.registration-number' | t }}</dt><dd>{{ form.controls.matricule.value }}</dd></div>
+      <div><dt>{{ 'alumni.cni' | t }}</dt><dd>{{ form.controls.cni.value }}</dd></div>
+      <div><dt>{{ 'alumni.birth-date' | t }}</dt><dd>{{ form.controls.date_naissance.value }}</dd></div>
+      <div><dt>{{ 'profile.cohort' | t }}</dt><dd>{{ form.controls.annee_promotion.value }}</dd></div>
+      <div><dt>{{ 'profile.major' | t }}</dt><dd>{{ form.controls.filiere.value }}</dd></div>
+    </dl>
+  </section>
+
+  <section class="profile-card docs-card">
+    <div class="card-heading">
+      <div>
+        <h2>{{ 'alumni.delivered-docs' | t }}</h2>
+        <p>{{ 'alumni.delivered-desc' | t }}</p>
+      </div>
+      <a routerLink="/demandes" class="lien">{{ 'alumni.new-request' | t }}</a>
+    </div>
+    @if (documentsLivres().length === 0) {
+    <p class="muted">{{ 'alumni.no-delivered' | t }}</p>
+    } @else {
+    <div class="delivered-list">
+      @for (doc of documentsLivres(); track doc.id) {
+      <article class="delivered-item">
+        <div>
+          <strong>{{ doc.numero_officiel }}</strong>
+          <small>{{ doc.demande_numero }} · {{ doc.date_generation | date:'dd/MM/yyyy' }} ·
+            <code>{{ doc.code_qr }}</code></small>
+        </div>
+        <button type="button" class="btn-primary" (click)="telecharger(doc)">
+          <app-icon name="download" [size]="16" />
+          {{ 'requests.download-official' | t }}
+        </button>
+      </article>
+      }
+    </div>
+    }
+  </section>
+
+  <app-modal [open]="formulaireOuvert()" [title]="'alumni.academic-info' | t" (closed)="formulaireOuvert.set(false)">
+    <form [formGroup]="form" (ngSubmit)="enregistrer()" novalidate>
       <div class="field-grid">
-        <label class="field"><span>Matricule étudiant</span><input formControlName="matricule" /></label>
-        <label class="field"><span>Numéro de CNI</span><input formControlName="cni" /></label>
-        <label class="field"><span>Date de naissance</span><input type="date" formControlName="date_naissance" /></label>
-        <label class="field"><span>Année de promotion</span><input type="number" formControlName="annee_promotion" min="1950" [max]="anneeMax" /></label>
-        <label class="field full"><span>Filière</span><input formControlName="filiere" /></label>
+        <label class="field"><span>{{ 'profile.registration-number' | t }}</span><input formControlName="matricule" [placeholder]="'placeholder.matricule' | t" />
+          <app-field-error [control]="form.controls.matricule" /></label>
+        <label class="field"><span>{{ 'alumni.cni' | t }}</span><input formControlName="cni" [placeholder]="'placeholder.cni' | t" />
+          <app-field-error [control]="form.controls.cni" /></label>
+        <label class="field"><span>{{ 'alumni.birth-date' | t }}</span><input type="date" formControlName="date_naissance" />
+          <app-field-error [control]="form.controls.date_naissance" /></label>
+        <label class="field"><span>{{ 'profile.cohort' | t }}</span><input type="number" formControlName="annee_promotion"
+          min="1950" [max]="anneeMax" [placeholder]="'placeholder.year' | t" /><app-field-error [control]="form.controls.annee_promotion" /></label>
+        <label class="field full"><span>{{ 'profile.major' | t }}</span><input formControlName="filiere" [placeholder]="'placeholder.major' | t" />
+          <app-field-error [control]="form.controls.filiere" /></label>
       </div>
       @if (erreur()) { <p class="form-error" role="alert">{{ erreur() }}</p> }
       <footer class="form-footer">
-        <span>{{ form.dirty ? 'Modifications non enregistrées' : 'Votre profil est à jour' }}</span>
-        <button class="btn-primary" type="submit" [disabled]="sauvegarde() || !form.dirty">
-          {{ sauvegarde() ? 'Enregistrement…' : 'Enregistrer les modifications' }}
+        <button class="btn-secondary" type="button" [disabled]="sauvegarde()"
+          (click)="formulaireOuvert.set(false)">{{ 'modal.cancel' | t }}</button>
+        <button class="btn-primary" type="submit" [disabled]="sauvegarde() || form.invalid || !form.dirty">
+          {{ (sauvegarde() ? 'profile.saving' : 'profile.save') | t }}
         </button>
       </footer>
     </form>
+  </app-modal>
   }
 </section>

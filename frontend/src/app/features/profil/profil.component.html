@@ -35,98 +35,31 @@
         {{ 'profile.email-pending' | t }} <strong>{{ adresse }}</strong>
       </p>
     }
-    <form [formGroup]="formEmail" (ngSubmit)="demanderChangementEmail()" novalidate>
-      <div class="field">
-        <label for="nouvel-email">{{ 'profile.new-email' | t }}</label>
-        <div class="input-wrap">
-          <app-icon class="lead" name="mail" [size]="18" />
-          <input id="nouvel-email" type="email" formControlName="email" autocomplete="email" maxlength="254"
-                 [attr.aria-describedby]="formEmail.controls.email.invalid && formEmail.controls.email.touched ? 'email-erreur' : 'email-aide'" />
-        </div>
-        <small id="email-aide" class="aide-champ">{{ 'profile.email-help' | t }}</small>
-        @if (formEmail.controls.email.touched && formEmail.controls.email.errors?.['required']) {
-          <small id="email-erreur" class="erreur-champ" role="alert">{{ 'profile.email-required' | t }}</small>
-        } @else if (formEmail.controls.email.touched && formEmail.controls.email.errors?.['email']) {
-          <small id="email-erreur" class="erreur-champ" role="alert">{{ 'auth.email.invalid' | t }}</small>
-        } @else if (formEmail.controls.email.errors?.['maxlength']) {
-          <small id="email-erreur" class="erreur-champ" role="alert">{{ 'profile.email-too-long' | t }}</small>
-        } @else if (formEmail.controls.email.errors?.['serveur']) {
-          <small id="email-erreur" class="erreur-champ" role="alert">{{ formEmail.controls.email.errors?.['serveur'] }}</small>
-        }
-      </div>
-      <button type="submit" class="btn btn-primary" [disabled]="envoiChangementEmail()">
-        {{ (envoiChangementEmail() ? 'profile.email-sending' : 'profile.email-submit') | t }}
-      </button>
-    </form>
+    <button type="button" class="btn btn-primary" (click)="formulaireEmailOuvert.set(true)">
+      {{ 'profile.email-submit' | t }}
+    </button>
   </section>
 
   <div class="colonnes">
     <section class="card">
       <h2 class="card-titre">{{ 'profile.personal-info' | t }}</h2>
+      <dl class="liste">
+        <div><dt>{{ 'users.username' | t }}</dt><dd>{{ u.username }}</dd></div>
+        <div><dt>{{ 'users.first-name' | t }}</dt><dd>{{ u.first_name || '—' }}</dd></div>
+        <div><dt>{{ 'users.last-name' | t }}</dt><dd>{{ u.last_name || '—' }}</dd></div>
+        <div><dt>{{ 'users.phone' | t }}</dt><dd>{{ u.telephone || '—' }}</dd></div>
+        <div><dt>{{ 'profile.language' | t }}</dt><dd>{{ ('language.' + u.langue) | t }}</dd></div>
+      </dl>
       <p class="muted marge">{{ 'profile.username-fixed' | t }}</p>
-
-      <form [formGroup]="formProfil" (ngSubmit)="enregistrerProfil()" novalidate>
-        <div class="deux-champs">
-          <div class="field">
-            <label for="first_name">{{ 'auth.first-name' | t }}</label>
-            <div class="input-wrap"><input id="first_name" class="sans-icone" formControlName="first_name" autocomplete="given-name" maxlength="150" /></div>
-            @if (formProfil.controls.first_name.errors?.['maxlength']) {
-              <small class="erreur-champ" role="alert">{{ 'profile.name-too-long' | t }}</small>
-            }
-          </div>
-          <div class="field">
-            <label for="last_name">{{ 'auth.last-name' | t }}</label>
-            <div class="input-wrap"><input id="last_name" class="sans-icone" formControlName="last_name" autocomplete="family-name" maxlength="150" /></div>
-            @if (formProfil.controls.last_name.errors?.['maxlength']) {
-              <small class="erreur-champ" role="alert">{{ 'profile.name-too-long' | t }}</small>
-            }
-          </div>
-        </div>
-
-        <div class="field">
-          <label for="telephone">{{ 'profile.phone' | t }}</label>
-          <div class="input-wrap">
-            <app-icon class="lead" name="phone" [size]="18" />
-            <input id="telephone" type="tel" formControlName="telephone" autocomplete="tel" maxlength="20" placeholder="+222 ..." />
-          </div>
-          <small class="aide-champ">{{ 'profile.phone-help' | t }}</small>
-          @if (formProfil.controls.telephone.touched && formProfil.controls.telephone.invalid) {
-          <small class="erreur-champ" role="alert">{{ 'profile.phone-invalid' | t }}</small>
-          }
-        </div>
-
-        <fieldset class="field segment">
-          <legend>{{ 'profile.language' | t }}</legend>
-          <label><input type="radio" formControlName="langue" value="fr" /><span>{{ 'language.fr' | t }}</span></label>
-          <label><input type="radio" formControlName="langue" value="ar" /><span>{{ 'language.ar' | t }}</span></label>
-          <label><input type="radio" formControlName="langue" value="en" /><span>{{ 'language.en' | t }}</span></label>
-        </fieldset>
-
-        <button type="submit" class="btn btn-primary" [disabled]="enregistrement() || formProfil.pristine">
-          {{ (enregistrement() ? 'profile.saving' : 'profile.save') | t }}
-        </button>
-      </form>
     </section>
 
     <section class="card">
       <h2 class="card-titre">{{ 'profile.password' | t }}</h2>
       <p class="muted marge">{{ 'profile.password-guidance' | t }}</p>
 
-      <form [formGroup]="formMdp" (ngSubmit)="changerMotDePasse()" novalidate>
-        <app-password-field id="ancien" [label]="'profile.current-password' | t" [control]="formMdp.controls.ancien" />
-        <app-password-field id="nouveau" [label]="'profile.new-password' | t" autocomplete="new-password"
-                            [control]="formMdp.controls.nouveau" [force]="true" />
-        <app-password-field id="confirmation" [label]="'profile.confirm-new-password' | t" autocomplete="new-password"
-                            [control]="formMdp.controls.confirmation" />
-
-        @if (formMdp.errors?.['correspondance'] && formMdp.controls.confirmation.touched) {
-        <small class="erreur-champ" role="alert">{{ 'profile.password-mismatch' | t }}</small>
-        }
-
-        <button type="submit" class="btn btn-primary" [disabled]="changement()">
-          {{ (changement() ? 'profile.changing-password' : 'profile.change-password') | t }}
-        </button>
-      </form>
+      <button type="button" class="btn btn-primary" (click)="formulaireMdpOuvert.set(true)">
+        {{ 'profile.change-password' | t }}
+      </button>
     </section>
   </div>
 
@@ -161,5 +94,100 @@
       </button>
     }
   </section>
+
+  <app-modal [open]="formulaireEmailOuvert()" [title]="'profile.email-title' | t"
+    (closed)="formulaireEmailOuvert.set(false)">
+    <form [formGroup]="formEmail" (ngSubmit)="demanderChangementEmail()" novalidate>
+      <div class="field">
+        <label for="nouvel-email">{{ 'profile.new-email' | t }}</label>
+        <div class="input-wrap">
+          <app-icon class="lead" name="mail" [size]="18" />
+          <input id="nouvel-email" type="email" formControlName="email" autocomplete="email" maxlength="254" [placeholder]="'placeholder.email' | t" />
+        </div>
+        <small class="aide-champ">{{ 'profile.email-help' | t }}</small>
+        <app-field-error [control]="formEmail.controls.email" />
+      </div>
+      <div class="email-actions">
+        <button type="button" class="btn btn-secondary" [disabled]="envoiChangementEmail()"
+          (click)="formulaireEmailOuvert.set(false)">{{ 'modal.cancel' | t }}</button>
+        <button type="submit" class="btn btn-primary btn-email-confirm"
+          [disabled]="formEmail.invalid || envoiChangementEmail()">
+          {{ (envoiChangementEmail() ? 'profile.email-sending' : 'profile.email-submit') | t }}
+        </button>
+      </div>
+    </form>
+  </app-modal>
+
+  <app-modal [open]="formulaireProfilOuvert()" [title]="'profile.personal-info' | t"
+    (closed)="formulaireProfilOuvert.set(false)">
+    <form [formGroup]="formProfil" (ngSubmit)="enregistrerProfil()" novalidate>
+      <div class="deux-champs">
+        <label class="field">
+          <span>{{ 'auth.first-name' | t }}</span>
+          <input class="sans-icone" formControlName="first_name" autocomplete="given-name" maxlength="150" [placeholder]="'placeholder.first-name' | t" />
+          <app-field-error [control]="formProfil.controls.first_name" />
+        </label>
+        <label class="field">
+          <span>{{ 'auth.last-name' | t }}</span>
+          <input class="sans-icone" formControlName="last_name" autocomplete="family-name" maxlength="150" [placeholder]="'placeholder.last-name' | t" />
+          <app-field-error [control]="formProfil.controls.last_name" />
+        </label>
+      </div>
+      <div class="field">
+        <label for="telephone">{{ 'profile.phone' | t }}</label>
+        <div class="input-wrap">
+          <app-icon class="lead" name="phone" [size]="18" />
+          <input id="telephone" type="tel" formControlName="telephone" autocomplete="tel" maxlength="20" placeholder="+222 ..." />
+        </div>
+        <small class="aide-champ">{{ 'profile.phone-help' | t }}</small>
+        <app-field-error [control]="formProfil.controls.telephone" />
+      </div>
+      <fieldset class="field segment">
+        <legend>{{ 'profile.language' | t }}</legend>
+        <label><input type="radio" formControlName="langue" value="fr" /><span>{{ 'language.fr' | t }}</span></label>
+        <label><input type="radio" formControlName="langue" value="ar" /><span>{{ 'language.ar' | t }}</span></label>
+        <label><input type="radio" formControlName="langue" value="en" /><span>{{ 'language.en' | t }}</span></label>
+      </fieldset>
+      <div class="card-actions-wide">
+        <button type="button" class="btn btn-secondary" [disabled]="enregistrement()"
+          (click)="formulaireProfilOuvert.set(false)">{{ 'modal.cancel' | t }}</button>
+        <button type="submit" class="btn btn-primary btn-wide"
+          [disabled]="enregistrement() || formProfil.invalid || formProfil.pristine">
+          {{ (enregistrement() ? 'profile.saving' : 'profile.save') | t }}
+        </button>
+      </div>
+    </form>
+  </app-modal>
+
+  <app-modal [open]="formulaireMdpOuvert()" [title]="'profile.password' | t"
+    (closed)="formulaireMdpOuvert.set(false); formMdp.reset()">
+    <form [formGroup]="formMdp" (ngSubmit)="changerMotDePasse()" novalidate>
+      <app-password-field id="ancien" [label]="'profile.current-password' | t" [control]="formMdp.controls.ancien" />
+      <app-password-field id="nouveau" [label]="'profile.new-password' | t" autocomplete="new-password"
+        [control]="formMdp.controls.nouveau" [force]="true" />
+      <app-password-field id="confirmation" [label]="'profile.confirm-new-password' | t" autocomplete="new-password"
+        [control]="formMdp.controls.confirmation" />
+      @if (formMdp.errors?.['correspondance'] && formMdp.controls.confirmation.touched) {
+        <small class="erreur-champ" role="alert">{{ 'profile.password-mismatch' | t }}</small>
+      }
+      <div class="card-actions-wide">
+        <button type="button" class="btn btn-secondary" [disabled]="changement()"
+          (click)="formulaireMdpOuvert.set(false); formMdp.reset()">{{ 'modal.cancel' | t }}</button>
+        <button type="submit" class="btn btn-primary btn-wide"
+          [disabled]="formMdp.invalid || changement()">
+          {{ (changement() ? 'profile.changing-password' : 'profile.change-password') | t }}
+        </button>
+      </div>
+    </form>
+  </app-modal>
+
+  <app-confirm-modal
+    [open]="confirmationSessionsOuverte()"
+    [title]="'profile.revoke-sessions' | t"
+    [message]="'profile.confirm-revoke-sessions' | t"
+    [confirmLabel]="'profile.revoke-sessions' | t"
+    [busy]="revoquerSessions()"
+    (confirmed)="confirmerRevoquerSessions()"
+    (cancelled)="confirmationSessionsOuverte.set(false)" />
   }
 </div>

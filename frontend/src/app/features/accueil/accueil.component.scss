@@ -16,9 +16,9 @@
 .tableau-bord { margin-bottom: 1.1rem; }
 .tableau-entete { display: flex; justify-content: space-between; gap: 1rem; align-items: flex-start; flex-wrap: wrap; }
 .kicker { margin: 0 0 .25rem; color: var(--brand); font-size: .78rem; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; }
-.tableau-controles { display: flex; align-items: end; gap: .75rem; flex-wrap: wrap; }
-.tableau-controles label { display: flex; flex-direction: column; gap: .25rem; font-size: .82rem; }
-.tableau-controles select { min-width: 150px; }
+.tableau-controles { display: flex; align-items: end; gap: .75rem; flex-wrap: wrap; max-width: 100%; }
+.tableau-controles label { display: flex; flex-direction: column; gap: .25rem; font-size: .82rem; min-width: 0; max-width: 100%; }
+.tableau-controles select { min-width: 150px; max-width: 100%; width: 100%; box-sizing: border-box; text-overflow: ellipsis; }
 .etat { margin: 1.25rem 0 0; padding: .9rem; border-radius: var(--r-md); background: var(--surface-2); }
 .etat.erreur { color: var(--danger); }
 .indicateurs { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); margin-top: 1rem; }
@@ -34,6 +34,10 @@
 
 .actions-espace { margin-top: 1rem; }
 
+@media (max-width: 768px) {
+  .tableau-controles { width: 100%; }
+  .tableau-controles label { flex: 1 1 200px; }
+}
 @media (max-width: 640px) {
   .tuiles { grid-template-columns: 1fr; }
   .tableau-controles, .tableau-controles label, .tableau-controles select, .tableau-controles .btn { width: 100%; }

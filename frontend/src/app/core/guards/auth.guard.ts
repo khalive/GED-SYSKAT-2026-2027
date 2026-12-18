@@ -43,6 +43,17 @@ export const auditGuard: CanActivateFn = () => {
 
 export const staffGuard = administrationGuard;
 
+/** Réserve l'espace Direction exclusivement aux comptes Direction. */
+export const directionGuard: CanActivateFn = () => {
+  const auth = inject(AuthService);
+  const router = inject(Router);
+  const user = auth.user();
+  const estDirection = Boolean(
+    user && (user.type_utilisateur === 'direction' || user.roles.some((r) => r.code === 'direction')),
+  );
+  return estDirection ? true : router.createUrlTree(['/accueil']);
+};
+
 /** Réserve le profil étudiant aux comptes vérifiés d'anciens étudiants. */
 export const ancienEtudiantGuard: CanActivateFn = () => {
   const auth = inject(AuthService);

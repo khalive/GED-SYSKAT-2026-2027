@@ -25,6 +25,7 @@ export class DocumentsService {
       statut?: string;
       classification?: string;
       annee_document?: number;
+      lot?: number;
     } = {},
   ): Observable<PageResultat<DocumentListe>> {
     let params = new HttpParams().set('page', page);
@@ -53,6 +54,14 @@ export class DocumentsService {
 
   changerStatut(id: number, statut: StatutDocument): Observable<DocumentDetail> {
     return this.http.post<DocumentDetail>(`${this.url}${id}/changer-statut/`, { statut });
+  }
+
+  rejeter(id: number, motif: string): Observable<DocumentDetail> {
+    return this.http.post<DocumentDetail>(`${this.url}${id}/rejeter/`, { motif });
+  }
+
+  desarchiver(id: number, motif: string): Observable<DocumentDetail> {
+    return this.http.post<DocumentDetail>(`${this.url}${id}/desarchiver/`, { motif });
   }
 
   verifierIntegrite(

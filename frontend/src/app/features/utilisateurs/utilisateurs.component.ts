@@ -8,13 +8,16 @@ import { AuthService } from '../../core/services/auth.service';
 import { NotificationService } from '../../core/services/notification.service';
 import { UtilisateursService } from '../../core/services/utilisateurs.service';
 import { appliquerErreursChamps, messageApi } from '../../core/utils/http-erreur';
+import { FieldErrorComponent } from '../../shared/field-error/field-error.component';
 import { IconComponent } from '../../shared/icon/icon.component';
+import { ConfirmModalComponent } from '../../shared/modal/confirm-modal.component';
+import { ModalComponent } from '../../shared/modal/modal.component';
 import { TraductionPipe } from '../../shared/traduction.pipe';
 import { TraductionService } from '../../core/services/traduction.service';
 
 @Component({
   selector: 'app-utilisateurs',
-  imports: [IconComponent, ReactiveFormsModule, TraductionPipe],
+  imports: [IconComponent, ReactiveFormsModule, TraductionPipe, ModalComponent, ConfirmModalComponent, FieldErrorComponent],
   templateUrl: './utilisateurs.component.html',
   styleUrl: './utilisateurs.component.scss',
 })
@@ -37,6 +40,8 @@ export class UtilisateursComponent {
   protected readonly utilisateurEdite = signal<GestionUtilisateur | null>(null);
   protected readonly sauvegarde = signal(false);
   protected readonly erreurFormulaire = signal('');
+  protected readonly desactivationCible = signal<GestionUtilisateur | null>(null);
+  protected readonly desactivationEnCours = signal(false);
   protected readonly types = Object.entries(LIBELLES_TYPE).map(([code, libelle]) => ({ code, libelle }));
 
   protected readonly form = this.fb.group({
@@ -77,14 +82,31 @@ export class UtilisateursComponent {
   }
 
   protected desactiver(utilisateur: GestionUtilisateur): void {
-    if (!window.confirm(this.traductions.traduire('users.confirm.disable', { username: utilisateur.username }))) return;
+    this.desactivationCible.set(utilisateur);
+  }
+
+  protected messageDesactivation(): string {
+    const utilisateur = this.desactivationCible();
+    return utilisateur
+      ? this.traductions.traduire('users.confirm.disable', { username: utilisateur.username })
+      : '';
+  }
+
+  protected confirmerDesactivation(): void {
+    const utilisateur = this.desactivationCible();
+    if (!utilisateur || this.desactivationEnCours()) return;
+    this.desactivationEnCours.set(true);
     this.utilisateursService.desactiver(utilisateur.id).subscribe({
       next: () => {
+        this.desactivationEnCours.set(false);
+        this.desactivationCible.set(null);
         this.notifications.succes('Compte désactivé. Il reste consultable et peut être réactivé.');
         this.charger();
       },
-      error: (err: HttpErrorResponse) =>
-        this.notifications.erreur(messageApi(err, 'Impossible de désactiver ce compte.')),
+      error: (err: HttpErrorResponse) => {
+        this.desactivationEnCours.set(false);
+        this.notifications.erreur(messageApi(err, 'Impossible de désactiver ce compte.'));
+      },
     });
   }
 
@@ -172,7 +194,7 @@ export class UtilisateursComponent {
       error: (err: HttpErrorResponse) => {
         this.sauvegarde.set(false);
         const c = this.form.controls;
-        const place = appliquerErreursChamps(err, {
+        appliquerErreursChamps(err, {
           username: c.username,
           email: c.email,
           first_name: c.first_name,
@@ -181,10 +203,11 @@ export class UtilisateursComponent {
           telephone: c.telephone,
           langue: c.langue,
           is_active: c.is_active,
+          role_ids: c.role_ids,
           password: c.password,
         });
         this.erreurFormulaire.set(messageApi(err, 'Impossible d’enregistrer ce compte.'));
-        if (!place) this.notifications.erreur(this.erreurFormulaire());
+        this.notifications.erreur(this.erreurFormulaire());
       },
     });
   }

@@ -1,5 +1,5 @@
 import { HttpErrorResponse, HttpResponse } from '@angular/common/http';
-import { Component, inject, signal } from '@angular/core';
+import { Component, effect, inject, signal } from '@angular/core';
 import {
   FormControl,
   FormGroup,
@@ -12,8 +12,10 @@ import { RouterLink } from '@angular/router';
 
 import { AuthService } from '../../../../core/services/auth.service';
 import { NotificationService } from '../../../../core/services/notification.service';
-import { TraductionPipe } from '../../../../shared/traduction.pipe';
 import { appliquerErreursChamps, messageApi } from '../../../../core/utils/http-erreur';
+import { FieldErrorComponent } from '../../../../shared/field-error/field-error.component';
+import { ModalComponent } from '../../../../shared/modal/modal.component';
+import { TraductionPipe } from '../../../../shared/traduction.pipe';
 import {
   ChampMetadonnee,
   DocumentListe,
@@ -31,7 +33,7 @@ type ValeurMetadonnee = string | number | boolean | null;
 
 @Component({
   selector: 'app-documents',
-  imports: [ReactiveFormsModule, RouterLink, TraductionPipe],
+  imports: [ReactiveFormsModule, RouterLink, ModalComponent, FieldErrorComponent, TraductionPipe],
   template: `
     <main class="page">
       <header class="heading">
@@ -41,79 +43,86 @@ type ValeurMetadonnee = string | number | boolean | null;
           <p class="sous-titre">{{ 'documents.description' | t }}</p>
         </div>
         @if (peutCreer()) {
-          <button type="button" class="btn btn-primary" (click)="formulaireOuvert.set(!formulaireOuvert())">
+          <button type="button" class="btn btn-primary" (click)="ouvrirCreation()">
             {{ (formulaireOuvert() ? 'documents.close-form' : 'documents.create-sheet') | t }}
           </button>
         }
       </header>
 
-      <section class="card filters">
-        <label class="field"><span>{{ 'documents.search' | t }}</span>
-          <input class="sans-icone" type="search" [value]="recherche()"
-                 (input)="recherche.set(lireValeur($event)); page.set(1)" />
-        </label>
-        <label class="field"><span>{{ 'documents.type' | t }}</span><select [value]="filtreType()" (change)="filtreType.set(lireValeur($event))">
-          <option value="">{{ 'documents.all' | t }}</option>@for (type of types(); track type.id) { <option [value]="type.id">{{ type.libelle }}</option> }
-        </select></label>
-        <label class="field"><span>{{ 'documents.folder' | t }}</span><select [value]="filtreDossier()" (change)="filtreDossier.set(lireValeur($event))">
-          <option value="">{{ 'documents.all' | t }}</option>@for (dossier of dossiers(); track dossier.id) { <option [value]="dossier.id">{{ dossier.cote }}</option> }
-        </select></label>
-        <label class="field"><span>{{ 'documents.status' | t }}</span><select [value]="filtreStatut()" (change)="filtreStatut.set(lireValeur($event))">
-          <option value="">{{ 'documents.all' | t }}</option><option value="brouillon">{{ 'documents.status.draft' | t }}</option><option value="en_indexation">{{ 'documents.status.indexing' | t }}</option><option value="en_controle">{{ 'documents.status.review' | t }}</option><option value="valide">{{ 'documents.status.valid' | t }}</option><option value="archive">{{ 'documents.status.archived' | t }}</option>
-        </select></label>
-        <label class="field"><span>{{ 'documents.classification' | t }}</span><select [value]="filtreClassification()" (change)="filtreClassification.set(lireValeur($event))">
-          <option value="">{{ 'documents.all-f' | t }}</option><option value="public">{{ 'documents.public' | t }}</option><option value="interne">{{ 'documents.internal' | t }}</option><option value="confidentiel">{{ 'documents.confidential' | t }}</option>
-        </select></label>
-        <label class="field"><span>{{ 'documents.year' | t }}</span><input class="sans-icone" type="number" [value]="filtreAnnee()" (input)="filtreAnnee.set(lireValeur($event))" /></label>
-        <button class="btn btn-secondary" type="button" (click)="appliquerFiltres()">{{ 'documents.apply' | t }}</button>
-      </section>
-
-      @if (chargement()) {
-        <p class="state" aria-live="polite">{{ 'documents.loading' | t }}</p>
-      } @else if (erreur()) {
-        <p class="alert alert-error" role="alert">{{ erreur() | t }}</p>
-      } @else if (documents().length === 0) {
-        <section class="card state"><strong>{{ 'documents.empty' | t }}</strong><span>{{ 'documents.confidential-hint' | t }}</span></section>
-      } @else {
-        <section class="card table-wrap">
-          <table>
-            <thead><tr><th>{{ 'documents.reference' | t }}</th><th>{{ 'documents.title-column' | t }}</th><th>{{ 'documents.type' | t }}</th><th>{{ 'documents.folder' | t }}</th><th>{{ 'documents.year-column' | t }}</th><th>{{ 'documents.status' | t }}</th><th></th></tr></thead>
-            <tbody>
-              @for (document of documents(); track document.id) {
-                <tr>
-                  <td><code>{{ document.reference }}</code></td><td>{{ document.titre }}</td>
-                  <td>{{ document.type_document_libelle }}</td><td>{{ document.dossier_cote || '—' }}</td>
-                  <td>{{ document.annee_document || '—' }}</td><td><span class="chip">{{ libelleStatut(document.statut) | t }}</span></td>
-                  <td><a class="btn btn-secondary" [routerLink]="['/documents', document.id]">{{ 'documents.open' | t }}</a></td>
-                </tr>
-              }
-            </tbody>
-          </table>
-          <nav class="pagination" [attr.aria-label]="'documents.pagination' | t">
-            <button type="button" class="btn btn-secondary" [disabled]="page() <= 1" (click)="changerPage(page() - 1)">{{ 'documents.previous' | t }}</button>
-            <span>{{ 'documents.page' | t }} {{ page() }}</span>
-            <button type="button" class="btn btn-secondary" [disabled]="!pageSuivante()" (click)="changerPage(page() + 1)">{{ 'documents.next' | t }}</button>
-          </nav>
+      @if (peutConsulter()) {
+        <section class="card filters">
+          <label class="field"><span>{{ 'documents.search' | t }}</span>
+            <input class="sans-icone" type="search" [value]="recherche()" [placeholder]="'placeholder.search-doc' | t"
+                   (input)="recherche.set(lireValeur($event)); page.set(1)" />
+          </label>
+          <label class="field"><span>{{ 'documents.type' | t }}</span><select [value]="filtreType()" (change)="filtreType.set(lireValeur($event))">
+            <option value="">{{ 'documents.all' | t }}</option>@for (type of types(); track type.id) { <option [value]="type.id">{{ type.libelle }}</option> }
+          </select></label>
+          <label class="field"><span>{{ 'documents.folder' | t }}</span><select [value]="filtreDossier()" (change)="filtreDossier.set(lireValeur($event))">
+            <option value="">{{ 'documents.all' | t }}</option>@for (dossier of dossiers(); track dossier.id) { <option [value]="dossier.id">{{ dossier.cote }}</option> }
+          </select></label>
+          <label class="field"><span>{{ 'documents.status' | t }}</span><select [value]="filtreStatut()" (change)="filtreStatut.set(lireValeur($event))">
+            <option value="">{{ 'documents.all' | t }}</option><option value="brouillon">{{ 'documents.status.draft' | t }}</option><option value="en_indexation">{{ 'documents.status.indexing' | t }}</option><option value="en_controle">{{ 'documents.status.review' | t }}</option><option value="valide">{{ 'documents.status.valid' | t }}</option><option value="rejete">{{ 'documents.status.rejected' | t }}</option><option value="archive">{{ 'documents.status.archived' | t }}</option>
+          </select></label>
+          <label class="field"><span>{{ 'documents.classification' | t }}</span><select [value]="filtreClassification()" (change)="filtreClassification.set(lireValeur($event))">
+            <option value="">{{ 'documents.all-f' | t }}</option><option value="public">{{ 'documents.public' | t }}</option><option value="interne">{{ 'documents.internal' | t }}</option><option value="confidentiel">{{ 'documents.confidential' | t }}</option>
+          </select></label>
+          <label class="field"><span>{{ 'documents.year' | t }}</span><input class="sans-icone" type="number" [placeholder]="'placeholder.year' | t" [value]="filtreAnnee()" (input)="filtreAnnee.set(lireValeur($event))" /></label>
+          <button class="btn btn-secondary filter-apply" type="button" (click)="appliquerFiltres()">{{ 'documents.apply' | t }}</button>
         </section>
+
+        @if (chargement()) {
+          <p class="state" aria-live="polite">{{ 'documents.loading' | t }}</p>
+        } @else if (erreur()) {
+          <p class="alert alert-error" role="alert">{{ erreur() | t }}</p>
+        } @else if (documents().length === 0) {
+          <section class="card state"><strong>{{ 'documents.empty' | t }}</strong><span>{{ 'documents.confidential-hint' | t }}</span></section>
+        } @else {
+          <section class="card table-wrap">
+            <table class="data-table">
+              <thead><tr><th scope="col">{{ 'documents.reference' | t }}</th><th scope="col">{{ 'documents.title-column' | t }}</th><th scope="col">{{ 'documents.type' | t }}</th><th scope="col">{{ 'documents.folder' | t }}</th><th scope="col">{{ 'documents.year-column' | t }}</th><th scope="col">{{ 'documents.status' | t }}</th><th scope="col">{{ 'documents.actions' | t }}</th></tr></thead>
+              <tbody>
+                @for (document of documents(); track document.id) {
+                  <tr>
+                    <td><code>{{ document.reference }}</code></td><td>{{ document.titre }}</td>
+                    <td>{{ document.type_document_libelle }}</td><td>{{ document.dossier_cote || '—' }}</td>
+                    <td>{{ document.annee_document || '—' }}</td><td><span class="chip">{{ libelleStatut(document.statut) | t }}</span></td>
+                    <td><a class="btn btn-secondary" [routerLink]="['/documents', document.id]">{{ 'documents.open' | t }}</a></td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+            <nav class="pagination" [attr.aria-label]="'documents.pagination' | t">
+              <button type="button" class="btn btn-secondary" [disabled]="page() <= 1" (click)="changerPage(page() - 1)">{{ 'documents.previous' | t }}</button>
+              <span>{{ 'documents.page' | t }} {{ page() }}</span>
+              <button type="button" class="btn btn-secondary" [disabled]="!pageSuivante()" (click)="changerPage(page() + 1)">{{ 'documents.next' | t }}</button>
+            </nav>
+          </section>
+        }
       }
 
-      @if (formulaireOuvert() && peutCreer()) {
-        <section class="card create-card">
-          <h2 class="card-titre">{{ 'documents.new-sheet' | t }}</h2>
-          <p class="muted">{{ 'documents.metadata-help' | t }}</p>
-          @if (types().length === 0) {
+      <app-modal
+        [open]="formulaireOuvert() && peutCreer()"
+        [title]="'documents.new-sheet' | t"
+        [subtitle]="'documents.metadata-help' | t"
+        size="lg"
+        (closed)="fermerCreation()">
+          @if (chargementTypes()) {
+            <p class="alert alert-info" role="status">{{ 'documents.loading-types' | t }}</p>
+          } @else if (types().length === 0) {
             <p class="alert alert-info" role="status">{{ 'documents.no-type' | t }}</p>
-          } @else {
-            <form [formGroup]="form" (ngSubmit)="creer()">
+          }
+          <form [formGroup]="form" (ngSubmit)="creer()" novalidate>
               <div class="grid">
-                <label class="field"><span>{{ 'documents.reference' | t }}</span><input class="sans-icone" formControlName="reference" maxlength="60" /></label>
-                <label class="field"><span>{{ 'documents.title-column' | t }}</span><input class="sans-icone" formControlName="titre" maxlength="250" /></label>
-                <label class="field"><span>{{ 'documents.title-ar' | t }}</span><input class="sans-icone" dir="rtl" formControlName="titre_ar" maxlength="250" /></label>
+                <label class="field"><span>{{ 'documents.reference' | t }}</span><input class="sans-icone" formControlName="reference" maxlength="60" [placeholder]="'placeholder.doc-ref' | t" /><app-field-error [control]="form.controls.reference" /></label>
+                <label class="field"><span>{{ 'documents.title-column' | t }}</span><input class="sans-icone" formControlName="titre" maxlength="250" [placeholder]="'placeholder.doc-title' | t" /><app-field-error [control]="form.controls.titre" /></label>
+                <label class="field"><span>{{ 'documents.title-ar' | t }}</span><input class="sans-icone" dir="rtl" formControlName="titre_ar" maxlength="250" [placeholder]="'placeholder.doc-title-ar' | t" /><app-field-error [control]="form.controls.titre_ar" /></label>
                 <label class="field"><span>{{ 'documents.document-type' | t }}</span>
                   <select formControlName="type_document" (change)="changerType()">
                     <option [ngValue]="null">{{ 'documents.choose-type' | t }}</option>
                     @for (type of types(); track type.id) { <option [ngValue]="type.id">{{ type.libelle }} ({{ type.code }})</option> }
                   </select>
+                  <app-field-error [control]="form.controls.type_document" />
                 </label>
                 <label class="field"><span>{{ 'documents.optional-folder' | t }}</span>
                   <select formControlName="dossier">
@@ -124,9 +133,10 @@ type ValeurMetadonnee = string | number | boolean | null;
                 <label class="field"><span>{{ 'documents.language' | t }}</span>
                   <select formControlName="langue"><option value="fr">{{ 'language.fr' | t }}</option><option value="ar">{{ 'language.ar' | t }}</option><option value="fr-ar">{{ 'documents.bilingual' | t }}</option></select>
                 </label>
-                <label class="field"><span>{{ 'documents.document-year' | t }}</span><input class="sans-icone" type="number" formControlName="annee_document" /></label>
+                <label class="field"><span>{{ 'documents.document-year' | t }}</span><input class="sans-icone" type="number" formControlName="annee_document" [placeholder]="'placeholder.year' | t" /><app-field-error [control]="form.controls.annee_document" /></label>
                 <label class="field"><span>{{ 'documents.classification' | t }}</span>
                   <select formControlName="classification"><option value="public">{{ 'documents.public' | t }}</option><option value="interne">{{ 'documents.internal' | t }}</option><option value="confidentiel">{{ 'documents.confidential' | t }}</option></select>
+                  <app-field-error [control]="form.controls.classification" />
                 </label>
                 <label class="field file-field"><span>{{ 'document-detail.file' | t }} (PDF, TIFF, JPG, PNG)</span>
                   <input class="sans-icone" type="file" accept=".pdf,.tif,.tiff,.jpg,.jpeg,.png" (change)="choisirFichier($event)" />
@@ -144,21 +154,20 @@ type ValeurMetadonnee = string | number | boolean | null;
                         @if (champ.type_champ === 'booleen') {
                           <input type="checkbox" [formControlName]="champ.nom" />
                         } @else {
-                          <input class="sans-icone" [type]="typeInput(champ)" [formControlName]="champ.nom" />
+                          <input class="sans-icone" [type]="typeInput(champ)" [formControlName]="champ.nom" [placeholder]="'placeholder.meta-value' | t" />
                         }
-                        @if (erreurMetadata(champ.nom)) { <small class="erreur-champ">{{ erreurMetadata(champ.nom) | t }}</small> }
+                        <app-field-error [control]="champControl(champ.nom)" />
                       </label>
                     }
                   </div>
                 </fieldset>
               }
               <div class="actions">
-                <button type="submit" class="btn btn-primary" [disabled]="sauvegarde()">{{ (sauvegarde() ? 'documents.creating' : 'documents.create') | t }}</button>
+                <button type="button" class="btn btn-secondary" [disabled]="sauvegarde()" (click)="fermerCreation()">{{ 'modal.cancel' | t }}</button>
+                <button type="submit" class="btn btn-primary" [disabled]="form.invalid || sauvegarde()">{{ (sauvegarde() ? 'documents.creating' : 'documents.create') | t }}</button>
               </div>
-            </form>
-          }
-        </section>
-      }
+          </form>
+      </app-modal>
     </main>
   `,
   styles: `
@@ -168,10 +177,7 @@ type ValeurMetadonnee = string | number | boolean | null;
     .kicker { color:var(--brand); font-size:.78rem; font-weight:700; letter-spacing:.08em; text-transform:uppercase; }
     .filters { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); align-items:end; gap:.2rem 1rem; margin-bottom:1rem; }
     .filters .field { margin:0; }
-    .table-wrap { overflow:auto; }
-    table { width:100%; border-collapse:collapse; text-align:start; }
-    th,td { padding:.8rem; border-bottom:1px solid var(--border); text-align:start; }
-    th { color:var(--muted); font-size:.78rem; white-space:nowrap; }
+    .filter-apply { grid-column:1 / -1; justify-self:center; min-width:160px; margin-top:.4rem; }
     code { color:var(--brand); }
     .pagination,.actions { display:flex; justify-content:flex-end; align-items:center; gap:.7rem; margin-top:1rem; }
     .state { display:grid; justify-items:center; gap:.4rem; color:var(--muted); text-align:center; }
@@ -209,9 +215,13 @@ export class DocumentsComponent {
   protected readonly sauvegarde = signal(false);
   protected readonly erreur = signal('');
   protected readonly formulaireOuvert = signal(false);
-  private readonly erreursMeta = signal<Record<string, string>>({});
+  protected readonly chargementTypes = signal(false);
 
-  protected readonly peutCreer = () => this.auth.hasPermission('document.creer');
+  protected readonly peutCreer = () => {
+    this.auth.user?.();
+    return this.auth.hasPermission('document.creer');
+  };
+  protected readonly peutConsulter = () => this.auth.hasPermission('document.consulter');
   protected readonly form = new FormGroup({
     reference: new FormControl('', { nonNullable: true, validators: [Validators.required, Validators.maxLength(60)] }),
     titre: new FormControl('', { nonNullable: true, validators: [Validators.required, Validators.maxLength(250)] }),
@@ -219,26 +229,55 @@ export class DocumentsComponent {
     type_document: new FormControl<number | null>(null, Validators.required),
     dossier: new FormControl<number | null>(null),
     langue: this.fb.control<'fr' | 'ar' | 'fr-ar'>('fr'),
-    annee_document: new FormControl<number | null>(null),
+    annee_document: new FormControl<number | null>(null, [Validators.min(0), Validators.max(32767)]),
     classification: this.fb.control<'public' | 'interne' | 'confidentiel'>('interne'),
     metadonnees: new FormRecord<FormControl<ValeurMetadonnee>>({}),
   });
 
   constructor() {
-    this.charger();
-    if (this.auth.hasPermission('type_document.consulter')) {
-      this.typesService.lister().subscribe({
-        next: (resultat) => this.types.set(resultat.results),
-        error: (err: HttpErrorResponse) =>
-          this.notifications.erreur(messageApi(err, 'Impossible de charger les types.')),
+    this.chargerInitial();
+    if (typeof this.auth.user === 'function') {
+      effect(() => {
+        if (this.auth.user()) this.chargerInitial();
       });
     }
-    if (this.auth.hasPermission('dossier.consulter')) {
+  }
+
+  private chargerInitial(): void {
+    if (this.peutConsulter() && this.documents().length === 0 && !this.chargement()) {
+      this.charger();
+    }
+    if ((this.auth.hasPermission('type_document.consulter') || this.peutCreer()) && this.types().length === 0 && !this.chargementTypes()) {
+      this.chargerTypes();
+    }
+    if (this.auth.hasPermission('dossier.consulter') && this.dossiers().length === 0) {
       this.dossiersService.lister().subscribe({
         next: (resultat) => this.dossiers.set(resultat.results),
         error: (err: HttpErrorResponse) =>
           this.notifications.erreur(messageApi(err, 'Impossible de charger les dossiers.')),
       });
+    }
+  }
+
+  private chargerTypes(): void {
+    this.chargementTypes.set(true);
+    this.typesService.lister().subscribe({
+      next: (resultat) => {
+        this.types.set(resultat.results);
+        this.chargementTypes.set(false);
+      },
+      error: (err: HttpErrorResponse) => {
+        this.notifications.erreur(messageApi(err, 'Impossible de charger les types.'));
+        this.chargementTypes.set(false);
+      },
+    });
+  }
+
+  protected ouvrirCreation(): void {
+    this.sauvegarde.set(false);
+    this.formulaireOuvert.set(true);
+    if (this.types().length === 0 && !this.chargementTypes()) {
+      this.chargerTypes();
     }
   }
 
@@ -313,8 +352,8 @@ export class DocumentsComponent {
     return champ.type_champ === 'nombre' ? 'number' : champ.type_champ === 'date' ? 'date' : 'text';
   }
 
-  protected erreurMetadata(nom: string): string {
-    return this.erreursMeta()[nom] ?? '';
+  protected champControl(nom: string): FormControl<ValeurMetadonnee> | null {
+    return this.form.controls.metadonnees.controls[nom] ?? null;
   }
 
   protected libelleStatut(statut: DocumentListe['statut']): string {
@@ -323,6 +362,7 @@ export class DocumentsComponent {
       en_indexation: 'En indexation',
       en_controle: 'En contrôle',
       valide: 'Validé',
+      rejete: 'documents.status.rejected',
       archive: 'Archivé',
       a_eliminer: 'À éliminer',
       elimine: 'Éliminé',
@@ -335,8 +375,13 @@ export class DocumentsComponent {
     this.fichier.set(input instanceof HTMLInputElement ? input.files?.[0] ?? null : null);
   }
 
+  protected fermerCreation(): void {
+    if (this.sauvegarde()) return;
+    this.reinitialiserFormulaire();
+  }
+
   protected creer(): void {
-    if (this.form.invalid) {
+    if (this.form.invalid || this.sauvegarde()) {
       this.form.markAllAsTouched();
       return;
     }
@@ -388,13 +433,15 @@ export class DocumentsComponent {
         this.sauvegarde.set(false);
         appliquerErreursChamps(err, this.form.controls);
         const detail = err.error as { metadonnees?: Record<string, unknown> } | null;
-        const erreurs: Record<string, string> = {};
         for (const [nom, valeur] of Object.entries(detail?.metadonnees ?? {})) {
           const messages = Array.isArray(valeur) ? valeur : [];
-          erreurs[nom] = messages.filter((message): message is string => typeof message === 'string').join(' ');
-          this.form.controls.metadonnees.controls[nom]?.markAsTouched();
+          const message = messages.filter((item): item is string => typeof item === 'string').join(' ');
+          const controle = this.form.controls.metadonnees.controls[nom];
+          if (controle && message) {
+            controle.setErrors({ ...(controle.errors ?? {}), serveur: message });
+            controle.markAsTouched();
+          }
         }
-        this.erreursMeta.set(erreurs);
         this.notifications.erreur(messageApi(err, 'Impossible de créer la fiche.'));
       },
     });
@@ -415,6 +462,5 @@ export class DocumentsComponent {
     for (const nom of Object.keys(this.form.controls.metadonnees.controls)) {
       this.form.controls.metadonnees.removeControl(nom);
     }
-    this.erreursMeta.set({});
   }
 }

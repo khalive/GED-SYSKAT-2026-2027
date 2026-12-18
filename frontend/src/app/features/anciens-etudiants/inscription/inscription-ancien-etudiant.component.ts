@@ -4,22 +4,30 @@ import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angula
 import { RouterLink } from '@angular/router';
 
 import { AnciensEtudiantsService } from '../../../core/services/anciens-etudiants.service';
+import { NotificationService } from '../../../core/services/notification.service';
+import { TraductionService } from '../../../core/services/traduction.service';
 import { appliquerErreursChamps, messageApi } from '../../../core/utils/http-erreur';
+import { FieldErrorComponent } from '../../../shared/field-error/field-error.component';
 import { IconComponent } from '../../../shared/icon/icon.component';
+import { ModalComponent } from '../../../shared/modal/modal.component';
 import { PasswordFieldComponent } from '../../../shared/password-field/password-field.component';
+import { TraductionPipe } from '../../../shared/traduction.pipe';
 import { AuthLayoutComponent } from '../../auth/auth-layout/auth-layout.component';
 
 @Component({
   selector: 'app-inscription-ancien-etudiant',
-  imports: [ReactiveFormsModule, RouterLink, IconComponent, PasswordFieldComponent, AuthLayoutComponent],
+  imports: [ReactiveFormsModule, RouterLink, IconComponent, ModalComponent, FieldErrorComponent, PasswordFieldComponent, TraductionPipe, AuthLayoutComponent],
   templateUrl: './inscription-ancien-etudiant.component.html',
   styleUrl: './inscription-ancien-etudiant.component.scss',
 })
 export class InscriptionAncienEtudiantComponent {
   private readonly fb = inject(NonNullableFormBuilder);
   private readonly service = inject(AnciensEtudiantsService);
+  private readonly notifications = inject(NotificationService);
+  private readonly traductions = inject(TraductionService);
 
   protected readonly envoi = signal(false);
+  protected readonly formulaireOuvert = signal(true);
   protected readonly erreur = signal('');
   protected readonly confirmation = signal('');
   protected readonly anneeMax = new Date().getFullYear();
@@ -53,6 +61,8 @@ export class InscriptionAncienEtudiantComponent {
       next: (reponse) => {
         this.envoi.set(false);
         this.confirmation.set(reponse.detail);
+        this.formulaireOuvert.set(false);
+        this.notifications.confirmation(this.traductions.traduire('auth.register.sent'));
       },
       error: (err: HttpErrorResponse) => {
         this.envoi.set(false);
@@ -70,7 +80,11 @@ export class InscriptionAncienEtudiantComponent {
           annee_promotion: controles.annee_promotion,
           filiere: controles.filiere,
         });
-        this.erreur.set(messageApi(err, 'Impossible de transmettre la demande.'));
+        const messageErreur = this.traductions.traduireTexte(
+          messageApi(err, 'Impossible de transmettre la demande.'),
+        );
+        this.erreur.set(messageErreur);
+        this.notifications.erreur(messageErreur);
       },
     });
   }

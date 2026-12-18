@@ -6,6 +6,7 @@ import { environment } from '../../../../environments/environment';
 import {
   LotNumerisation,
   LotNumerisationWrite,
+  AffectationArchivage,
   PageResultat,
 } from '../models/ged.models';
 
@@ -35,13 +36,14 @@ export class LotsNumerisationService {
     );
   }
 
-  importerDocuments(id: number, fichiers: File[]): Observable<{
+  importerDocuments(id: number, typeDocumentId: number, fichiers: File[]): Observable<{
     detail: string;
     nb_documents_importes: number;
     progression: number;
     statut: LotNumerisation['statut'];
   }> {
     const formData = new FormData();
+    formData.append('type_document', String(typeDocumentId));
     for (const f of fichiers) {
       formData.append('fichiers', f);
     }
@@ -53,7 +55,7 @@ export class LotsNumerisationService {
     }>(`${this.base}/lots-numerisation/${id}/importer/`, formData);
   }
 
-  archiverLot(id: number): Observable<{
+  archiverLot(id: number, documents: AffectationArchivage[]): Observable<{
     detail: string;
     nb_documents_archives: number;
     lot: LotNumerisation;
@@ -62,6 +64,6 @@ export class LotsNumerisationService {
       detail: string;
       nb_documents_archives: number;
       lot: LotNumerisation;
-    }>(`${this.base}/lots-numerisation/${id}/archiver/`, {});
+    }>(`${this.base}/lots-numerisation/${id}/archiver/`, { documents });
   }
 }

@@ -26,9 +26,9 @@
     <p class="etat" role="status">{{ 'users.loading' | t }}</p>
   } @else {
     <div class="table-conteneur">
-      <table>
+      <table class="data-table">
         <thead>
-          <tr><th>{{ 'users.name' | t }}</th><th>{{ 'users.username' | t }}</th><th>{{ 'users.email' | t }}</th><th>{{ 'users.type' | t }}</th><th>{{ 'users.status' | t }}</th><th>{{ 'users.actions' | t }}</th></tr>
+          <tr><th scope="col">{{ 'users.name' | t }}</th><th scope="col">{{ 'users.username' | t }}</th><th scope="col">{{ 'users.email' | t }}</th><th scope="col">{{ 'users.type' | t }}</th><th scope="col">{{ 'users.status' | t }}</th><th scope="col">{{ 'users.actions' | t }}</th></tr>
         </thead>
         <tbody>
           @for (utilisateur of utilisateurs(); track utilisateur.id) {
@@ -63,36 +63,31 @@
     </nav>
   }
 
-  @if (formulaireOuvert()) {
-    <div class="voile-modal" (click)="formulaireOuvert.set(false)">
-      <section class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-titre"
-               (click)="$event.stopPropagation()">
-        <header class="modal-entete">
-          <div><p class="surtitre">{{ 'users.admin' | t }}</p>
-            <h2 id="modal-titre">{{ (utilisateurEdite() ? 'users.edit-title' : 'users.create-title') | t }}</h2>
-          </div>
-          <button class="fermer" type="button" [attr.aria-label]="'users.close' | t" (click)="formulaireOuvert.set(false)">
-            <app-icon name="x" [size]="18" />
-          </button>
-        </header>
-
+  <app-modal
+    [open]="formulaireOuvert()"
+    [title]="(utilisateurEdite() ? 'users.edit-title' : 'users.create-title') | t"
+    size="lg"
+    (closed)="formulaireOuvert.set(false)">
         <form [formGroup]="form" (ngSubmit)="enregistrer()" novalidate>
           <div class="champs">
-            <label class="field"><span>{{ 'users.first-name' | t }}</span><input formControlName="first_name" autocomplete="given-name" /></label>
-            <label class="field"><span>{{ 'users.last-name' | t }}</span><input formControlName="last_name" autocomplete="family-name" /></label>
-            <label class="field"><span>{{ 'users.username' | t }}</span><input formControlName="username" autocomplete="username" /></label>
-            <label class="field"><span>{{ 'users.email' | t }}</span><input type="email" formControlName="email" autocomplete="email" /></label>
+            <label class="field"><span>{{ 'users.first-name' | t }}</span><input formControlName="first_name" autocomplete="given-name" [placeholder]="'placeholder.first-name' | t" /><app-field-error [control]="form.controls.first_name" /></label>
+            <label class="field"><span>{{ 'users.last-name' | t }}</span><input formControlName="last_name" autocomplete="family-name" [placeholder]="'placeholder.last-name' | t" /><app-field-error [control]="form.controls.last_name" /></label>
+            <label class="field"><span>{{ 'users.username' | t }}</span><input formControlName="username" autocomplete="username" [placeholder]="'placeholder.username' | t" /><app-field-error [control]="form.controls.username" /></label>
+            <label class="field"><span>{{ 'users.email' | t }}</span><input type="email" formControlName="email" autocomplete="email" [placeholder]="'placeholder.email' | t" /><app-field-error [control]="form.controls.email" /></label>
             <label class="field"><span>{{ 'users.account-type' | t }}</span>
               <select formControlName="type_utilisateur">
                 @for (type of typesDisponibles(); track type.code) { <option [value]="type.code">{{ type.libelle | t }}</option> }
               </select>
+              <app-field-error [control]="form.controls.type_utilisateur" />
             </label>
-            <label class="field"><span>{{ 'users.phone' | t }}</span><input type="tel" formControlName="telephone" /></label>
+            <label class="field"><span>{{ 'users.phone' | t }}</span><input type="tel" formControlName="telephone" [placeholder]="'placeholder.phone' | t" /><app-field-error [control]="form.controls.telephone" /></label>
             <label class="field"><span>{{ 'users.language' | t }}</span>
               <select formControlName="langue"><option value="fr">{{ 'language.fr' | t }}</option><option value="ar">{{ 'language.ar' | t }}</option><option value="en">{{ 'language.en' | t }}</option></select>
+              <app-field-error [control]="form.controls.langue" />
             </label>
             <label class="field"><span>{{ (utilisateurEdite() ? 'users.new-password-optional' : 'users.initial-password') | t }}</span>
-              <input type="password" formControlName="password" autocomplete="new-password" />
+              <input type="password" formControlName="password" autocomplete="new-password" [placeholder]="'placeholder.password' | t" />
+              <app-field-error [control]="form.controls.password" />
             </label>
           </div>
           <div class="roles-affectes">
@@ -103,6 +98,7 @@
                               (change)="basculerRole(role.id, $event)" /><span>{{ role.libelle }}</span></label>
               } @empty { <p>{{ 'users.no-roles' | t }}</p> }
             </div>
+            <app-field-error [control]="form.controls.role_ids" />
           </div>
           @if (utilisateurEdite()?.profil_etudiant; as profil) {
             <section class="parcours-alumni">
@@ -116,17 +112,20 @@
             <span><strong>{{ 'users.active-account' | t }}</strong><small>{{ 'users.allow-login' | t }}</small></span>
           </label>
           @if (erreurFormulaire()) {           <p class="erreur-champ" role="alert">{{ erreurFormulaire() | t }}</p> }
-          @if (form.controls.password.touched && form.controls.password.invalid) {
-            <p class="erreur-champ" role="alert">{{ 'users.password-required' | t }}</p>
-          }
           <footer class="modal-actions">
             <button class="btn secondaire" type="button" (click)="formulaireOuvert.set(false)">{{ 'users.cancel' | t }}</button>
-            <button class="btn" type="submit" [disabled]="sauvegarde()">
+            <button class="btn" type="submit" [disabled]="sauvegarde() || form.invalid || (!utilisateurEdite() && !form.controls.password.value)">
               {{ (sauvegarde() ? 'users.saving' : utilisateurEdite() ? 'users.save' : 'users.create') | t }}
             </button>
           </footer>
         </form>
-      </section>
-    </div>
-  }
+  </app-modal>
+  <app-confirm-modal
+    [open]="desactivationCible() !== null"
+    [title]="'users.disable' | t"
+    [message]="messageDesactivation()"
+    [confirmLabel]="'users.disable' | t"
+    [busy]="desactivationEnCours()"
+    (confirmed)="confirmerDesactivation()"
+    (cancelled)="desactivationCible.set(null)" />
 </section>

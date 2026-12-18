@@ -6,6 +6,7 @@ import { LIBELLES_TYPE } from '../../core/models/auth.models';
 import { AuthService } from '../../core/services/auth.service';
 import { LangueService } from '../../core/services/langue.service';
 import { IconComponent } from '../../shared/icon/icon.component';
+import { StatutDocumentPipe } from '../../shared/statut-document.pipe';
 import { TraductionPipe } from '../../shared/traduction.pipe';
 import { environment } from '../../../environments/environment';
 import { finalize } from 'rxjs';
@@ -30,7 +31,7 @@ interface TableauBord {
 
 @Component({
   selector: 'app-accueil',
-  imports: [RouterLink, IconComponent, TraductionPipe],
+  imports: [RouterLink, IconComponent, StatutDocumentPipe, TraductionPipe],
   templateUrl: './accueil.component.html',
   styleUrl: './accueil.component.scss',
 })

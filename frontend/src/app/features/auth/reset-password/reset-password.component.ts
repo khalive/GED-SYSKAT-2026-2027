@@ -9,6 +9,7 @@ import { TraductionService } from '../../../core/services/traduction.service';
 import { appliquerErreursChamps, messageApi } from '../../../core/utils/http-erreur';
 import { correspondance } from '../../../core/utils/validators';
 import { IconComponent } from '../../../shared/icon/icon.component';
+import { ModalComponent } from '../../../shared/modal/modal.component';
 import { PasswordFieldComponent } from '../../../shared/password-field/password-field.component';
 import { TraductionPipe } from '../../../shared/traduction.pipe';
 import { AuthLayoutComponent } from '../auth-layout/auth-layout.component';
@@ -17,7 +18,7 @@ type Etat = 'formulaire' | 'succes' | 'invalide';
 
 @Component({
   selector: 'app-reset-password',
-  imports: [ReactiveFormsModule, RouterLink, AuthLayoutComponent, PasswordFieldComponent, IconComponent, TraductionPipe],
+  imports: [ReactiveFormsModule, RouterLink, AuthLayoutComponent, ModalComponent, PasswordFieldComponent, IconComponent, TraductionPipe],
   templateUrl: './reset-password.component.html',
 })
 export class ResetPasswordComponent {
@@ -31,6 +32,7 @@ export class ResetPasswordComponent {
   private readonly token = this.route.snapshot.queryParamMap.get('token') ?? '';
 
   protected readonly etat = signal<Etat>(this.uid && this.token ? 'formulaire' : 'invalide');
+  protected readonly formulaireOuvert = signal(this.uid !== '' && this.token !== '');
   protected readonly chargement = signal(false);
   protected readonly erreur = signal<string | null>(null);
 
@@ -60,6 +62,7 @@ export class ResetPasswordComponent {
         next: () => {
           this.chargement.set(false);
           this.etat.set('succes');
+          this.formulaireOuvert.set(false);
           this.notifications.succes(this.traductions.traduire('toast.confirmation.password-reset'));
         },
         error: (err: HttpErrorResponse) => {
@@ -67,20 +70,20 @@ export class ResetPasswordComponent {
           // Lien expiré, déjà utilisé ou falsifié : inutile de laisser saisir un mot de passe.
           if (err.status === 400 && err.error?.token) {
             this.etat.set('invalide');
+            this.formulaireOuvert.set(false);
             this.notifications.avertissement(this.traductions.traduire('auth.reset.invalid'));
             return;
           }
-          const place = appliquerErreursChamps(err, {
+          appliquerErreursChamps(err, {
             nouveau_mot_de_passe: this.form.controls.nouveau,
+            confirmation: this.form.controls.confirmation,
           });
-          if (!place) {
-            this.erreur.set(
-              this.traductions.traduireTexte(
-                messageApi(err, 'Impossible de modifier le mot de passe. Réessayez.'),
-              ),
-            );
-            this.notifications.erreur(this.traductions.traduire('toast.error.password-reset'));
-          }
+          this.erreur.set(
+            this.traductions.traduireTexte(
+              messageApi(err, 'Impossible de modifier le mot de passe. Réessayez.'),
+            ),
+          );
+          this.notifications.erreur(this.traductions.traduire('toast.error.password-reset'));
         },
       });
   }

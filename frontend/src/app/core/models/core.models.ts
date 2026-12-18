@@ -1,12 +1,28 @@
 import { PageApi } from './accounts-admin.models';
 
+export type StatutSuiviNotification = 'envoye' | 'recu' | 'lu';
+
 export interface NotificationServeur {
   id: number;
+  groupe_id?: string | null;
+  type_evenement?: 'message' | 'accuse_lecture';
+  notification_origine?: number | null;
   canal: 'email' | 'sms' | 'interne';
   sujet: string;
   message: string;
+  destinataire?: number;
+  destinataire_username?: string;
+  expediteur?: number | null;
+  expediteur_username?: string | null;
   lue: boolean;
+  statut?: StatutSuiviNotification;
   date_envoi: string | null;
+  date_reception?: string | null;
+  date_lecture?: string | null;
+}
+
+export interface PreferenceNotification {
+  son_actif: boolean;
 }
 
 export interface Sauvegarde {

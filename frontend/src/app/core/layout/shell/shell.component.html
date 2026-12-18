@@ -6,75 +6,120 @@
     </div>
 
     <nav>
-      <a class="nav-item" routerLink="/accueil" routerLinkActive="actif" [title]="'shell.home' | t" (click)="mobileOuvert.set(false)">
+      <a class="nav-item" routerLink="/accueil" routerLinkActive="actif" [routerLinkActiveOptions]="routeExacte" [title]="'shell.home' | t" (click)="mobileOuvert.set(false)">
         <app-icon name="home" /><span class="libelle">{{ 'shell.home' | t }}</span>
       </a>
-      <a class="nav-item" routerLink="/profil" routerLinkActive="actif" [title]="'shell.my-account' | t" (click)="mobileOuvert.set(false)">
-        <app-icon name="user" /><span class="libelle">{{ 'shell.my-account' | t }}</span>
-      </a>
       @if (peutGererComptes()) {
-        <a class="nav-item" routerLink="/utilisateurs" routerLinkActive="actif" [title]="'shell.users' | t"
+        <a class="nav-item" routerLink="/utilisateurs" routerLinkActive="actif" [routerLinkActiveOptions]="routeExacte" [title]="'shell.users' | t"
            (click)="mobileOuvert.set(false)">
           <app-icon name="users" /><span class="libelle">{{ 'shell.users' | t }}</span>
         </a>
-        <a class="nav-item" routerLink="/roles" routerLinkActive="actif" [title]="'shell.roles' | t"
+        <a class="nav-item" routerLink="/roles" routerLinkActive="actif" [routerLinkActiveOptions]="routeExacte" [title]="'shell.roles' | t"
            (click)="mobileOuvert.set(false)">
           <app-icon name="key" /><span class="libelle">{{ 'shell.roles-short' | t }}</span>
         </a>
       }
       @if (peutConsulterAudit()) {
-        <a class="nav-item" routerLink="/audit" routerLinkActive="actif" [title]="'shell.audit' | t"
+        <a class="nav-item" routerLink="/audit" routerLinkActive="actif" [routerLinkActiveOptions]="routeExacte" [title]="'shell.audit' | t"
            (click)="mobileOuvert.set(false)">
           <app-icon name="archive" /><span class="libelle">{{ 'shell.audit' | t }}</span>
         </a>
       }
       @if (peutConsulterDocuments()) {
-        <a class="nav-item" routerLink="/documents" routerLinkActive="actif" [title]="'shell.documents' | t"
+        <a class="nav-item" routerLink="/documents" [class.actif]="estRouteDocuments()" [title]="'shell.documents' | t"
            (click)="mobileOuvert.set(false)">
           <app-icon name="file" /><span class="libelle">{{ 'shell.documents' | t }}</span>
         </a>
       }
       @if (peutConsulterTypes()) {
-        <a class="nav-item" routerLink="/documents/types" routerLinkActive="actif" [title]="'shell.document-types' | t"
+        <a class="nav-item" routerLink="/documents/types" routerLinkActive="actif" [routerLinkActiveOptions]="routeExacte" [title]="'shell.document-types' | t"
            (click)="mobileOuvert.set(false)">
           <app-icon name="key" /><span class="libelle">{{ 'shell.document-types' | t }}</span>
         </a>
       }
       @if (peutConsulterDossiers()) {
-        <a class="nav-item" routerLink="/documents/dossiers" routerLinkActive="actif" [title]="'shell.folders' | t"
+        <a class="nav-item" routerLink="/documents/dossiers" routerLinkActive="actif" [routerLinkActiveOptions]="routeExacte" [title]="'shell.folders' | t"
            (click)="mobileOuvert.set(false)">
           <app-icon name="archive" /><span class="libelle">{{ 'shell.folders' | t }}</span>
         </a>
       }
       @if (peutConsulterNumerisation()) {
-        <a class="nav-item" routerLink="/numerisation" routerLinkActive="actif" [title]="'shell.digitization' | t"
+        <a class="nav-item" routerLink="/numerisation" routerLinkActive="actif" [routerLinkActiveOptions]="routeExacte" [title]="'shell.digitization' | t"
            (click)="mobileOuvert.set(false)">
           <app-icon name="scan" /><span class="libelle">{{ 'shell.digitization' | t }}</span>
         </a>
       }
       @if (auth.user()?.type_utilisateur === 'ancien_etudiant') {
-        <a class="nav-item" routerLink="/profil-etudiant" routerLinkActive="actif" [title]="'shell.student-journey' | t"
+        <a class="nav-item" routerLink="/profil-etudiant" routerLinkActive="actif" [routerLinkActiveOptions]="routeExacte" [title]="'shell.student-journey' | t"
            (click)="mobileOuvert.set(false)">
           <app-icon name="graduation-cap" /><span class="libelle">{{ 'shell.student-journey-short' | t }}</span>
         </a>
       }
 
+      @if (peutVoirEspaceDirection()) {
+        <a class="nav-item" routerLink="/direction" routerLinkActive="actif" [routerLinkActiveOptions]="routeExacte" [title]="'shell.direction' | t"
+           (click)="mobileOuvert.set(false)">
+          <app-icon name="briefcase" /><span class="libelle">{{ 'shell.direction' | t }}</span>
+        </a>
+      }
+      @if (peutVoirEspaceScolarite()) {
+        <a class="nav-item" routerLink="/scolarite" routerLinkActive="actif" [routerLinkActiveOptions]="routeExacte" [title]="'shell.scolarite' | t"
+           (click)="mobileOuvert.set(false)">
+          <app-icon name="graduation-cap" /><span class="libelle">{{ 'shell.scolarite' | t }}</span>
+        </a>
+      }
+      @if (peutVoirEspaceFinancier()) {
+        <a class="nav-item" routerLink="/financier" routerLinkActive="actif" [routerLinkActiveOptions]="routeExacte" [title]="'shell.financier' | t"
+           (click)="mobileOuvert.set(false)">
+          <app-icon name="shield" /><span class="libelle">{{ 'shell.financier' | t }}</span>
+        </a>
+      }
+      @if (peutVoirEspaceRh()) {
+        <a class="nav-item" routerLink="/rh" routerLinkActive="actif" [routerLinkActiveOptions]="routeExacte" [title]="'shell.rh' | t"
+           (click)="mobileOuvert.set(false)">
+          <app-icon name="users" /><span class="libelle">{{ 'shell.rh' | t }}</span>
+        </a>
+      }
+      @if (peutVoirEspaceEnseignant()) {
+        <a class="nav-item" routerLink="/enseignant" routerLinkActive="actif" [routerLinkActiveOptions]="routeExacte" [title]="'shell.enseignant' | t"
+           (click)="mobileOuvert.set(false)">
+          <app-icon name="file-text" /><span class="libelle">{{ 'shell.enseignant' | t }}</span>
+        </a>
+      }
       @if (peutConsulterDemandes()) {
-        <a class="nav-item" routerLink="/demandes" routerLinkActive="actif"
+        <a class="nav-item" routerLink="/demandes" routerLinkActive="actif" [routerLinkActiveOptions]="routeExacte"
            [title]="'shell.requests' | t" (click)="mobileOuvert.set(false)">
           <app-icon name="inbox" /><span class="libelle">{{ 'shell.requests' | t }}</span>
         </a>
       }
       @if (peutConsulterConservation()) {
-        <a class="nav-item" routerLink="/conservation" routerLinkActive="actif"
+        <a class="nav-item" routerLink="/conservation" routerLinkActive="actif" [routerLinkActiveOptions]="routeExacte"
            [title]="'shell.conservation' | t" (click)="mobileOuvert.set(false)">
           <app-icon name="archive" /><span class="libelle">{{ 'shell.conservation' | t }}</span>
         </a>
       }
-      @if (peutGererSauvegardes()) {
-        <a class="nav-item" routerLink="/systeme" routerLinkActive="actif"
-           [title]="'shell.backups' | t" (click)="mobileOuvert.set(false)">
-          <app-icon name="key" /><span class="libelle">{{ 'shell.backups' | t }}</span>
+      @if (auth.hasPermission('supervision.consulter')) {
+        <a class="nav-item nav-systeme" routerLink="/systeme" fragment="supervision"
+           [class.actif]="estSectionSystemeActive('supervision')"
+           [title]="'system.supervision.title' | t"
+           [attr.aria-label]="'system.supervision.title' | t" (click)="mobileOuvert.set(false)">
+          <app-icon name="shield" /><span class="libelle">{{ 'system.supervision.title' | t }}</span>
+        </a>
+      }
+      @if (auth.hasPermission('sauvegardes.gerer')) {
+        <a class="nav-item nav-systeme" routerLink="/systeme" fragment="sauvegardes"
+           [class.actif]="estSectionSystemeActive('sauvegardes')"
+           [title]="'system.backups' | t" [attr.aria-label]="'system.backups' | t"
+           (click)="mobileOuvert.set(false)">
+          <app-icon name="archive" /><span class="libelle">{{ 'system.backups' | t }}</span>
+        </a>
+      }
+      @if (auth.hasPermission('systeme.parametres.gerer')) {
+        <a class="nav-item nav-systeme" routerLink="/systeme" fragment="parametres"
+           [class.actif]="estSectionSystemeActive('parametres')"
+           [title]="'system.config.title' | t" [attr.aria-label]="'system.config.title' | t"
+           (click)="mobileOuvert.set(false)">
+          <app-icon name="key" /><span class="libelle">{{ 'system.config.title' | t }}</span>
         </a>
       }
 
@@ -117,17 +162,75 @@
       <div class="panneau" (click)="$event.stopPropagation()">
         <div class="panneau-tete">
           <strong>{{ 'shell.notifications' | t }}</strong>
-          <button type="button" class="lien" (click)="notifs.marquerToutesLues()">{{ 'shell.mark-all-read' | t }}</button>
+          <div class="panneau-actions">
+            <button type="button" class="lien" (click)="notifs.basculerSon()"
+                    [attr.aria-pressed]="notifs.sonActif()"
+                    [title]="(notifs.sonActif() ? 'shell.sound-on' : 'shell.sound-off') | t">
+              {{ (notifs.sonActif() ? 'shell.sound-on' : 'shell.sound-off') | t }}
+            </button>
+            @if (ongletNotif() === 'recues') {
+              <button type="button" class="lien" (click)="notifs.marquerToutesLues()">{{ 'shell.mark-all-read' | t }}</button>
+            }
+          </div>
         </div>
-        @for (n of notifs.historique(); track n.id) {
-        <div class="notif" [class.non-lue]="!n.lue" role="button" tabindex="0"
-             (click)="notifs.marquerLue(n)" (keydown.enter)="notifs.marquerLue(n)"
-             (keydown.space)="$event.preventDefault(); notifs.marquerLue(n)">
-          <span class="point" [attr.data-type]="n.type"></span>
-          <div><strong>{{ (n.sujet || n.message) | t }}</strong><span>{{ n.message | t }}</span><small>{{ n.date.toLocaleTimeString(auth.user()?.langue === 'ar' ? 'ar' : auth.user()?.langue === 'en' ? 'en-GB' : 'fr-FR', { hour: '2-digit', minute: '2-digit' }) }}</small></div>
+        <div class="notif-tabs" role="tablist">
+          <button type="button" role="tab" [attr.aria-selected]="ongletNotif() === 'recues'"
+                  [class.actif]="ongletNotif() === 'recues'" (click)="ongletNotif.set('recues')">
+            {{ 'shell.received' | t }}
+          </button>
+          <button type="button" role="tab" [attr.aria-selected]="ongletNotif() === 'envoyees'"
+                  [class.actif]="ongletNotif() === 'envoyees'" (click)="ongletNotif.set('envoyees')">
+            {{ 'shell.sent' | t }}
+          </button>
         </div>
-        } @empty {
-        <p class="vide">{{ 'shell.no-notifications' | t }}</p>
+
+        @if (ongletNotif() === 'recues') {
+          @for (n of notifs.historique(); track n.id) {
+          <div class="notif" [class.non-lue]="!n.lue">
+            <span class="point" [attr.data-type]="n.type"></span>
+            <div class="notif-corps">
+              <div class="notif-haut">
+                <strong>{{ (n.sujet || n.message) | t }}</strong>
+                <span class="statut-badge" [attr.data-statut]="n.statut || (n.lue ? 'lu' : 'recu')">
+                  {{ ('shell.status.' + (n.statut || (n.lue ? 'lu' : 'recu'))) | t }}
+                </span>
+              </div>
+              <span>{{ n.message | t }}</span>
+              <div class="notif-pied">
+                <small>{{ n.date.toLocaleTimeString(auth.user()?.langue === 'ar' ? 'ar' : auth.user()?.langue === 'en' ? 'en-GB' : 'fr-FR', { hour: '2-digit', minute: '2-digit' }) }}</small>
+                <button type="button" class="wa-check"
+                        [class.wa-lu]="n.lue"
+                        [disabled]="n.lue"
+                        [title]="(n.lue ? 'shell.status.lu' : 'shell.mark-read') | t"
+                        [attr.aria-label]="(n.lue ? 'shell.status.lu' : 'shell.mark-read') | t"
+                        (click)="notifs.marquerLue(n)">
+                  <app-icon [name]="n.statut === 'envoye' ? 'check' : 'check-double'" [size]="16" />
+                </button>
+              </div>
+            </div>
+          </div>
+          } @empty {
+          <p class="vide">{{ 'shell.no-notifications' | t }}</p>
+          }
+        } @else {
+          @for (e of notifs.envoyees(); track e.id) {
+          <div class="notif">
+            <span class="point" data-type="info"></span>
+            <div class="notif-corps">
+              <div class="notif-haut">
+                <strong>{{ e.sujet | t }}</strong>
+                <span class="wa-check" [class.wa-lu]="e.statut === 'lu' || e.lue"
+                      [title]="('shell.status.' + (e.statut || (e.lue ? 'lu' : e.date_reception ? 'recu' : 'envoye'))) | t">
+                  <app-icon [name]="(e.statut === 'envoye' && !e.lue && !e.date_reception) ? 'check' : 'check-double'" [size]="16" />
+                </span>
+              </div>
+              <span>{{ 'shell.recipient' | t }} : <strong>{{ e.destinataire_username }}</strong></span>
+              <small>{{ e.message | t }}</small>
+            </div>
+          </div>
+          } @empty {
+          <p class="vide">{{ 'shell.no-sent-notifications' | t }}</p>
+          }
         }
       </div>
       }
@@ -141,14 +244,18 @@
       </button>
       @if (menu() === 'user') {
       <div class="panneau court" (click)="$event.stopPropagation()">
-        <button type="button" class="item-menu" (click)="allerAuProfil()"><app-icon name="user" [size]="18" /> {{ 'shell.edit-account' | t }}</button>
-        <button type="button" class="item-menu danger" (click)="auth.logout()"><app-icon name="logout" [size]="18" /> {{ 'shell.logout' | t }}</button>
+        <button type="button" class="item-menu" (click)="allerAuProfil(false)"><app-icon name="user" [size]="18" /> {{ 'shell.my-account' | t }}</button>
+        <button type="button" class="item-menu" (click)="allerAuProfil(true)"><app-icon name="edit" [size]="18" /> {{ 'shell.edit-account' | t }}</button>
+        <button type="button" class="item-menu danger" (click)="demanderDeconnexion()"><app-icon name="logout" [size]="18" /> {{ 'shell.logout' | t }}</button>
       </div>
       }
     </div>
   </header>
 
-  <main class="contenu"><router-outlet /></main>
+  <main class="contenu">
+    <app-breadcrumb />
+    <router-outlet />
+  </main>
 
   <footer class="pied">
     <span>© {{ annee }} {{ 'shell.footer' | t }}</span>
@@ -160,4 +267,12 @@
     </nav>
     <span>{{ 'shell.version' | t }}</span>
   </footer>
+
+  <app-confirm-modal
+    [open]="deconnexionModaleOuverte()"
+    [title]="'shell.logout' | t"
+    [message]="('shell.logout-confirm' | t) + ' ' + nomAffiche() + ' ?'"
+    [confirmLabel]="'shell.logout' | t"
+    (confirmed)="confirmerDeconnexion()"
+    (cancelled)="deconnexionModaleOuverte.set(false)" />
 </div>

@@ -6,6 +6,7 @@ export type StatutDemande =
   | 'en_verification'
   | 'paiement_en_attente'
   | 'en_validation'
+  | 'complement_requis'
   | 'acceptee'
   | 'rejetee'
   | 'livree'
@@ -16,9 +17,13 @@ export interface Paiement {
   demande: number;
   demande_numero: string;
   montant: string;
-  mode: 'especes' | 'virement' | 'mobile_money';
-  statut: 'en_attente' | 'valide' | 'refuse';
+  mode: 'especes' | 'virement' | 'mobile_money' | 'bankily';
+  statut: 'en_attente' | 'valide' | 'refuse' | 'annule' | 'expire';
   numero_recu: string;
+  reference_externe?: string | null;
+  telephone_payeur?: string;
+  mode_simulation?: boolean;
+  motif_refus?: string;
 }
 
 export interface PieceJustificative {
@@ -51,7 +56,17 @@ export interface DemandeDuplicata {
   statut: StatutDemande;
   motif: string;
   date_depot: string | null;
+  tarif_mru: string;
   document_original: number | null;
+  document_original_reference: string | null;
+  verification_archive?:
+    | 'trouvee'
+    | 'introuvable'
+    | 'archive_non_validee'
+    | 'ambigue'
+    | 'erreur'
+    | '';
+  date_verification_archive?: string | null;
   pieces: PieceJustificative[];
   etapes: EtapeWorkflow[];
   paiement: Paiement | null;

@@ -1,25 +1,42 @@
 import { DatePipe } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, computed, DestroyRef, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import { forkJoin, interval, map, Observable, of, switchMap } from 'rxjs';
 
 import { AuthService } from '../../../../core/services/auth.service';
 import { NotificationService } from '../../../../core/services/notification.service';
 import { TraductionService } from '../../../../core/services/traduction.service';
 import { appliquerErreursChamps, messageApi } from '../../../../core/utils/http-erreur';
+import { FieldErrorComponent } from '../../../../shared/field-error/field-error.component';
+import { ModalComponent } from '../../../../shared/modal/modal.component';
 import { TraductionPipe } from '../../../../shared/traduction.pipe';
 import {
   ControleQualite,
+  AffectationArchivage,
+  Dossier,
+  DocumentListe,
   LotNumerisation,
+  PageResultat,
   TacheOCR,
+  TypeDocumentListe,
 } from '../../models/ged.models';
 import { ControlesQualiteService } from '../../services/controles-qualite.service';
+import { DossiersService } from '../../services/dossiers.service';
+import { DocumentsService } from '../../services/documents.service';
 import { LotsNumerisationService } from '../../services/lots-numerisation.service';
 import { TachesOCRService } from '../../services/taches-ocr.service';
+import { TypesDocumentsService } from '../../services/types-documents.service';
+import { ConservationService } from '../../../conservation/conservation.service';
+import {
+  EmplacementPhysique,
+  RegleConservation,
+} from '../../../conservation/conservation.models';
 
 @Component({
   selector: 'app-numerisation',
-  imports: [DatePipe, ReactiveFormsModule, TraductionPipe],
+  imports: [DatePipe, ReactiveFormsModule, ModalComponent, FieldErrorComponent, TraductionPipe],
   template: `
     <main class="page">
       <header class="heading">
@@ -50,14 +67,24 @@ import { TachesOCRService } from '../../services/taches-ocr.service';
                   @if (lot.tous_archives) {
                     <span class="chip">{{ 'digitization.archived' | t }}</span>
                   } @else {
-                    <button type="button" class="btn btn-primary" [disabled]="envoiImport()" (click)="archiverLot(lot)">
+                    <button type="button" class="btn btn-primary" [disabled]="envoiImport()" (click)="ouvrirArchivage(lot)">
                       {{ 'digitization.archive-batch' | t }}
                     </button>
                   }
                 }
               </div>
-              @if (peutCreerLot() && (lot.statut === 'cree' || lot.statut === 'en_cours')) {
+              @if (peutCreerLot() && (lot.statut === 'cree' || lot.statut === 'en_cours' || lot.statut === 'a_reprendre')) {
                 <div class="lot-import-zone">
+                  <label class="field">
+                    <span>{{ 'digitization.document-type' | t }}</span>
+                    <select [value]="typesParLot()[lot.id] ?? ''"
+                      (change)="choisirTypeDocument(lot.id, $event)">
+                      <option value="">{{ 'digitization.choose-type' | t }}</option>
+                      @for (type of typesDocuments(); track type.id) {
+                        <option [value]="type.id">{{ type.libelle }} ({{ type.code }})</option>
+                      }
+                    </select>
+                  </label>
                   <label class="file-label">
                     <input #fileInput type="file" multiple accept=".pdf,.tif,.tiff,.jpg,.jpeg,.png" (change)="choisirFichiers(lot.id, $event)" />
                     <span class="btn btn-secondary">{{ 'digitization.choose-files' | t }}</span>
@@ -66,11 +93,11 @@ import { TachesOCRService } from '../../services/taches-ocr.service';
                     }
                   </label>
                   <button type="button" class="btn btn-primary"
-                    [disabled]="(fichiersParLot()[lot.id]?.length ?? 0) === 0 || envoiImport()"
+                    [disabled]="!typesParLot()[lot.id] || (fichiersParLot()[lot.id]?.length ?? 0) === 0 || envoiImport()"
                     (click)="importerDansLot(lot, fileInput)">
                     {{ envoiImport() ? ('digitization.importing' | t) : ('digitization.import-documents' | t) }}
                   </button>
-                  @if (lot.nb_documents_importes > 0) {
+                  @if (lot.nb_documents_importes > 0 && (lot.statut === 'en_cours' || lot.statut === 'a_reprendre')) {
                     <button type="button" class="btn btn-soumettre"
                       [disabled]="envoiImport()"
                       (click)="soumettreAuControle(lot)">
@@ -80,14 +107,6 @@ import { TachesOCRService } from '../../services/taches-ocr.service';
                 </div>
               }
             </article>
-          }
-          @if (formulaireLot() && peutCreerLot()) {
-            <form class="new-lot" [formGroup]="lotForm" (ngSubmit)="creerLot()">
-              <label class="field"><span>{{ 'digitization.batch-number' | t }}</span><input class="sans-icone" formControlName="numero_lot" maxlength="30" /></label>
-              <label class="field"><span>{{ 'digitization.start-date' | t }}</span><input class="sans-icone" type="date" formControlName="date_debut" /></label>
-              <label class="field"><span>{{ 'digitization.expected-documents' | t }}</span><input class="sans-icone" type="number" min="0" formControlName="nb_documents_prevus" /></label>
-              <button class="btn btn-primary" type="submit" [disabled]="lotForm.invalid || sauvegarde()">{{ 'digitization.create-batch' | t }}</button>
-            </form>
           }
         </div>
 
@@ -117,20 +136,13 @@ import { TachesOCRService } from '../../services/taches-ocr.service';
                 </div>
               }
               @if (selection()?.statut === 'en_controle' && peutControler()) {
-                <form [formGroup]="controleForm" (ngSubmit)="controler()">
-                  <label class="field"><span>{{ 'digitization.compliance-rate' | t }}</span><input class="sans-icone" type="number" min="0" max="100" step="0.1" formControlName="taux_conformite" /></label>
-                  <label class="field"><span>{{ 'digitization.decision' | t }}</span><select formControlName="decision">
-                    @if (auth.hasPermission('lots.valider')) { <option value="conforme">{{ 'digitization.compliant' | t }}</option> }
-                    <option value="a_reprendre">{{ 'digitization.rework' | t }}</option>
-                    @if (auth.hasPermission('lots.rejeter')) { <option value="rejete">{{ 'digitization.rejected' | t }}</option> }
-                  </select></label>
-                  <label class="field"><span>{{ 'digitization.comment' | t }}</span><textarea rows="3" formControlName="commentaire"></textarea></label>
-                  <button class="btn btn-primary" type="submit" [disabled]="controleForm.invalid || sauvegarde()">{{ 'digitization.save-decision' | t }}</button>
-                </form>
+                <button class="btn btn-primary" type="button" (click)="formulaireControle.set(true)">
+                  {{ 'digitization.save-decision' | t }}
+                </button>
               }
               @if (controles().length === 0) { <p class="muted">{{ 'digitization.no-checks' | t }}</p> }
               @for (controle of controles(); track controle.id) {
-                <div class="control-row"><strong>{{ libelleDecision(controle.decision) }}</strong><span>{{ controle.taux_conformite }} %</span><small>{{ controle.controleur_nom }} · {{ controle.date_controle | date:'dd/MM/yyyy HH:mm' }}</small>
+                <div class="control-row"><strong>{{ libelleDecision(controle.decision) }}</strong><span>{{ controle.documents_conformes }} / {{ controle.taille_echantillon }} · {{ controle.taux_conformite }} %</span><small>{{ controle.controleur_nom }} · {{ controle.date_controle | date:'dd/MM/yyyy HH:mm' }}</small>
                   @if (controle.commentaire) { <p>{{ controle.commentaire }}</p> }
                 </div>
               }
@@ -148,14 +160,107 @@ import { TachesOCRService } from '../../services/taches-ocr.service';
             <div class="ocr-row">
               <span><strong>{{ tache.document_reference }}</strong><small>{{ libelleLangueOcr(tache.langue) }} · {{ libelleStatutOcr(tache.statut) }}</small></span>
               @if (tache.confiance !== null) { <span class="chip">{{ tache.confiance }} %</span> }
+              <span class="ocr-progress" role="progressbar"
+                [attr.aria-label]="'digitization.ocr-progress' | t"
+                [attr.aria-valuenow]="tache.progression" aria-valuemin="0" aria-valuemax="100">
+                <i [style.width.%]="tache.progression"
+                  [class.failed]="tache.statut === 'echec'"
+                  [class.finished]="tache.statut === 'terminee'"></i>
+              </span>
+              <small>{{ tache.pages_traitees }} / {{ tache.pages_total }} · {{ tache.progression }} %</small>
               @if (peutLancerOcr() && (tache.statut === 'terminee' || tache.statut === 'echec')) {
                 <button class="btn btn-secondary" type="button" (click)="relancer(tache)">{{ 'digitization.retry' | t }}</button>
               }
               @if (tache.erreur) { <small class="error">{{ tache.erreur }}</small> }
+              @if (tache.texte_extrait) {
+                <details class="ocr-result"><summary>{{ 'digitization.ocr-result' | t }}</summary>
+                  <p>{{ tache.texte_extrait }}</p>
+                </details>
+              }
             </div>
           }
         </section>
       }
+
+      <app-modal [open]="formulaireLot() && peutCreerLot()" [title]="'digitization.new-batch' | t"
+        (closed)="formulaireLot.set(false)">
+        <form class="new-lot" [formGroup]="lotForm" (ngSubmit)="creerLot()" novalidate>
+          <label class="field"><span>{{ 'digitization.batch-number' | t }}</span><input class="sans-icone" formControlName="numero_lot" maxlength="30" [placeholder]="'placeholder.batch-number' | t" />
+            <app-field-error [control]="lotForm.controls.numero_lot" /></label>
+          <label class="field"><span>{{ 'digitization.start-date' | t }}</span><input class="sans-icone" type="date" formControlName="date_debut" />
+            <app-field-error [control]="lotForm.controls.date_debut" /></label>
+          <label class="field"><span>{{ 'digitization.expected-documents' | t }}</span><input class="sans-icone" type="number" min="0" formControlName="nb_documents_prevus" [placeholder]="'placeholder.count' | t" />
+            <app-field-error [control]="lotForm.controls.nb_documents_prevus" /></label>
+          <div class="form-actions">
+            <button type="button" class="btn btn-secondary" [disabled]="sauvegarde()" (click)="formulaireLot.set(false)">{{ 'modal.cancel' | t }}</button>
+            <button class="btn btn-primary" type="submit" [disabled]="lotForm.invalid || sauvegarde()">{{ 'digitization.create-batch' | t }}</button>
+          </div>
+        </form>
+      </app-modal>
+
+      <app-modal
+        [open]="formulaireControle() && selection()?.statut === 'en_controle' && peutControler()"
+        [title]="'digitization.save-decision' | t"
+        (closed)="formulaireControle.set(false)">
+        <form [formGroup]="controleForm" (ngSubmit)="controler()" novalidate>
+          <label class="field"><span>{{ 'digitization.sample-size' | t }}</span><input class="sans-icone" type="number" min="1" [max]="selection()?.nb_documents_importes ?? 0" formControlName="taille_echantillon" [placeholder]="'placeholder.count' | t" />
+            <app-field-error [control]="controleForm.controls.taille_echantillon" /></label>
+          <label class="field"><span>{{ 'digitization.sample-compliant' | t }}</span><input class="sans-icone" type="number" min="0" [max]="controleForm.controls.taille_echantillon.value" formControlName="documents_conformes" [placeholder]="'placeholder.count' | t" />
+            <app-field-error [control]="controleForm.controls.documents_conformes" /></label>
+          <p class="muted">{{ 'digitization.compliance-rate' | t }} : {{ tauxEchantillon() }} %</p>
+          <label class="field"><span>{{ 'digitization.decision' | t }}</span><select formControlName="decision">
+            @if (auth.hasPermission('lots.valider')) { <option value="conforme">{{ 'digitization.compliant' | t }}</option> }
+            <option value="a_reprendre">{{ 'digitization.rework' | t }}</option>
+            @if (auth.hasPermission('lots.rejeter')) { <option value="rejete">{{ 'digitization.rejected' | t }}</option> }
+          </select><app-field-error [control]="controleForm.controls.decision" /></label>
+          <label class="field"><span>{{ 'digitization.comment' | t }}</span><textarea rows="3" formControlName="commentaire" [placeholder]="'placeholder.comment' | t"></textarea>
+            <app-field-error [control]="controleForm.controls.commentaire" /></label>
+          <div class="form-actions">
+            <button type="button" class="btn btn-secondary" [disabled]="sauvegarde()" (click)="formulaireControle.set(false)">{{ 'modal.cancel' | t }}</button>
+            <button class="btn btn-primary" type="submit" [disabled]="controleForm.invalid || sauvegarde()">{{ 'digitization.save-decision' | t }}</button>
+          </div>
+        </form>
+      </app-modal>
+
+      <app-modal [open]="formulaireArchivage()" [title]="'digitization.archive-batch' | t"
+        (closed)="fermerArchivage()">
+        <p class="muted">{{ 'digitization.archive-instructions' | t }}</p>
+        @if (chargementArchivage()) {
+          <p class="muted" aria-live="polite">{{ 'documents.loading' | t }}</p>
+        } @else {
+          @for (document of documentsArchivage(); track document.id) {
+            <div class="archive-row">
+              <strong>{{ document.reference }}</strong>
+              <small>{{ 'conservation.document-type' | t }}: {{ document.type_document_libelle }}
+                · {{ 'digitization.retention-rule' | t }}: {{ nomRegle(document.type_document) }}</small>
+              <label class="field"><span>{{ 'conservation.archive-folder' | t }}</span>
+                <select [value]="affectations()[document.id]?.dossier ?? ''"
+                  (change)="modifierAffectation(document.id, 'dossier', $event)">
+                  <option value="">{{ 'conservation.choose-folder' | t }}</option>
+                  @for (dossier of dossiersArchivage(); track dossier.id) {
+                    <option [value]="dossier.id">{{ dossier.cote }} · {{ dossier.intitule }}</option>
+                  }
+                </select>
+              </label>
+              <label class="field"><span>{{ 'conservation.location' | t }}</span>
+                <select [value]="affectations()[document.id]?.emplacement ?? ''"
+                  (change)="modifierAffectation(document.id, 'emplacement', $event)">
+                  <option value="">{{ 'conservation.choose-location' | t }}</option>
+                  @for (emplacement of emplacementsArchivage(); track emplacement.id) {
+                    <option [value]="emplacement.id">{{ emplacement.salle }} · {{ emplacement.rayon }} · {{ emplacement.boite }}</option>
+                  }
+                </select>
+              </label>
+            </div>
+          }
+        }
+        <div class="form-actions">
+          <button type="button" class="btn btn-secondary" [disabled]="sauvegarde()" (click)="fermerArchivage()">{{ 'modal.cancel' | t }}</button>
+          <button type="button" class="btn btn-primary"
+            [disabled]="!archivagePret() || chargementArchivage() || sauvegarde()"
+            (click)="confirmerArchivage()">{{ 'digitization.archive-batch' | t }}</button>
+        </div>
+      </app-modal>
     </main>
   `,
   styles: `
@@ -176,14 +281,23 @@ import { TachesOCRService } from '../../services/taches-ocr.service';
     .new-lot,.ocr-form { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:0 1rem; margin-top:1rem; }
     .new-lot .field:first-child { grid-column:1/-1; }
     .new-lot button,.ocr-form button { align-self:center; justify-self:start; }
+    .form-actions { grid-column:1 / -1; display:flex; justify-content:flex-end; gap:.7rem; }
     .field textarea { width:100%; padding:.7rem; border:1px solid var(--border); border-radius:var(--r-sm); background:var(--surface); color:var(--text); font:inherit; }
     .control-row,.ocr-row { display:flex; flex-wrap:wrap; align-items:center; gap:.6rem; padding:.75rem 0; border-top:1px solid var(--border); }
     .control-row small,.ocr-row small { color:var(--muted); }
     .control-row p { flex-basis:100%; margin:.1rem 0; }
     .ocr { margin-top:1rem; }
     .ocr-row > span:first-child { display:grid; flex:1; gap:.2rem; }
+    .ocr-progress { flex-basis:100%; height:8px; overflow:hidden; border-radius:99px; background:var(--surface-2); }
+    .ocr-progress i { display:block; height:100%; background:var(--brand); transition:width .25s ease; }
+    .ocr-progress i.finished { background:var(--success,#2d9d5c); }
+    .ocr-progress i.failed { background:var(--danger); }
+    .ocr-result { flex-basis:100%; overflow-wrap:anywhere; }
+    .archive-row { display:grid; gap:.55rem; padding:.8rem 0; border-top:1px solid var(--border); }
+    .archive-row small { color:var(--muted); }
     .error { color:var(--danger)!important; }
     .lot-import-zone { display:flex; flex-wrap:wrap; align-items:center; gap:.6rem; padding:.8rem 0; border-top:1px solid var(--border); margin-top:.4rem; }
+    .lot-import-zone .field { min-width:14rem; margin:0; }
     .file-label { display:flex; align-items:center; gap:.5rem; cursor:pointer; }
     .file-label input[type=file] { position:absolute; width:1px; height:1px; opacity:0; pointer-events:none; }
     .btn-soumettre { background:var(--success,#2d9d5c); color:#fff; border:0; border-radius:var(--r-sm); padding:.45rem 1rem; font:inherit; cursor:pointer; white-space:nowrap; }
@@ -200,21 +314,55 @@ import { TachesOCRService } from '../../services/taches-ocr.service';
 export class NumerisationComponent {
   private readonly fb = inject(NonNullableFormBuilder);
   private readonly lotsService = inject(LotsNumerisationService);
+  private readonly typesDocumentsService = inject(TypesDocumentsService);
   private readonly controlesService = inject(ControlesQualiteService);
   private readonly tachesService = inject(TachesOCRService);
+  private readonly dossiersService = inject(DossiersService);
+  private readonly documentsService = inject(DocumentsService);
+  private readonly conservationService = inject(ConservationService);
   private readonly notifications = inject(NotificationService);
   private readonly traductions = inject(TraductionService);
+  private readonly destroyRef = inject(DestroyRef);
   protected readonly auth = inject(AuthService);
 
   protected readonly lots = signal<LotNumerisation[]>([]);
+  protected readonly typesDocuments = signal<TypeDocumentListe[]>([]);
   protected readonly controles = signal<ControleQualite[]>([]);
   protected readonly taches = signal<TacheOCR[]>([]);
+  protected readonly documentsArchivage = signal<DocumentListe[]>([]);
+  protected readonly dossiersArchivage = signal<Dossier[]>([]);
+  protected readonly emplacementsArchivage = signal<EmplacementPhysique[]>([]);
+  protected readonly reglesArchivage = signal<RegleConservation[]>([]);
+  protected readonly affectations = signal<Record<number, {
+    dossier: number | null;
+    emplacement: number | null;
+  }>>({});
   protected readonly selection = signal<LotNumerisation | null>(null);
   protected readonly chargementLots = signal(false);
   protected readonly chargementOcr = signal(false);
   protected readonly sauvegarde = signal(false);
   protected readonly formulaireLot = signal(false);
+  protected readonly formulaireControle = signal(false);
+  protected readonly formulaireArchivage = signal(false);
+  protected readonly chargementArchivage = signal(false);
+  protected readonly lotAArchiver = signal<LotNumerisation | null>(null);
+  protected readonly archivagePret = computed(() => {
+    const affectations = this.affectations();
+    return this.documentsArchivage().length > 0
+      && this.documentsArchivage().every((document) => {
+        const affectation = affectations[document.id];
+        return (
+          (document.statut === 'valide' || document.statut === 'archive')
+          && affectation?.dossier != null
+          && affectation?.emplacement != null
+          && this.reglesArchivage().some(
+            (regle) => regle.type_document === document.type_document,
+          )
+        );
+      });
+  });
   protected readonly fichiersParLot = signal<Record<number, File[]>>({});
+  protected readonly typesParLot = signal<Record<number, number | null>>({});
   protected readonly envoiImport = signal(false);
   protected readonly peutCreerLot = computed(() => this.auth.hasPermission('lots.creer'));
   protected readonly peutLancerOcr = computed(() => this.auth.hasPermission('ocr.lancer'));
@@ -231,7 +379,8 @@ export class NumerisationComponent {
     nb_documents_prevus: [0, [Validators.required, Validators.min(0)]],
   });
   protected readonly controleForm = this.fb.group({
-    taux_conformite: [100, [Validators.required, Validators.min(0), Validators.max(100)]],
+    taille_echantillon: [1, [Validators.required, Validators.min(1)]],
+    documents_conformes: [0, [Validators.required, Validators.min(0)]],
     decision: (this.auth.hasPermission('lots.valider') ? 'conforme' : 'a_reprendre') as ControleQualite['decision'],
     commentaire: '',
   });
@@ -242,7 +391,33 @@ export class NumerisationComponent {
 
   constructor() {
     this.chargerLots();
+    if (
+      this.auth.hasPermission('type_document.consulter')
+      || this.auth.hasPermission('document.creer')
+    ) {
+      this.typesDocumentsService.lister().subscribe({
+        next: (resultat) => this.typesDocuments.set(resultat.results),
+        error: (err: HttpErrorResponse) =>
+          this.notifications.erreur(
+            messageApi(err, this.traductions.traduire('digitization.import-error')),
+          ),
+      });
+    }
     if (this.auth.hasPermission('ocr.consulter')) this.chargerOcr();
+    if (this.auth.hasPermission('ocr.consulter')) {
+      interval(2500)
+        .pipe(takeUntilDestroyed(this.destroyRef))
+        .subscribe(() => {
+          if (
+            !this.chargementOcr()
+            && this.taches().some(
+              (tache) => tache.statut === 'en_attente' || tache.statut === 'en_cours',
+            )
+          ) {
+            this.chargerOcr();
+          }
+        });
+    }
   }
 
   protected peutControler(): boolean {
@@ -263,6 +438,7 @@ export class NumerisationComponent {
       en_cours: 'digitization.status-in-progress',
       en_controle: 'digitization.status-review',
       valide: 'digitization.status-valid',
+      a_reprendre: 'digitization.status-rework',
       rejete: 'digitization.status-rejected',
     };
     return this.traductions.traduire(cles[statut]);
@@ -293,11 +469,26 @@ export class NumerisationComponent {
     return this.traductions.traduire('digitization.french-arabic');
   }
 
+  protected tauxEchantillon(): number {
+    const { taille_echantillon, documents_conformes } = this.controleForm.getRawValue();
+    return taille_echantillon > 0
+      ? Math.round((documents_conformes / taille_echantillon) * 1000) / 10
+      : 0;
+  }
+
+  protected nomRegle(typeDocumentId: number): string {
+    const regle = this.reglesArchivage().find(
+      (item) => item.type_document === typeDocumentId,
+    );
+    return regle?.libelle ?? this.traductions.traduire('conservation.no-rule');
+  }
+
   protected selectionner(lot: LotNumerisation): void {
     this.selection.set(lot);
-    if (lot.score_ocr_moyen !== null && lot.score_ocr_moyen !== undefined) {
-      this.controleForm.patchValue({ taux_conformite: lot.score_ocr_moyen });
-    }
+    this.controleForm.patchValue({
+      taille_echantillon: Math.max(1, Math.min(50, lot.nb_documents_importes)),
+      documents_conformes: 0,
+    });
     this.chargerControles(lot.id);
     if (this.auth.hasPermission('ocr.consulter')) this.chargerOcr();
   }
@@ -308,11 +499,21 @@ export class NumerisationComponent {
     this.fichiersParLot.update((map) => ({ ...map, [lotId]: files }));
   }
 
+  protected choisirTypeDocument(lotId: number, event: Event): void {
+    const select = event.target;
+    const id = select instanceof HTMLSelectElement ? Number(select.value) : 0;
+    this.typesParLot.update((types) => ({
+      ...types,
+      [lotId]: id > 0 ? id : null,
+    }));
+  }
+
   protected importerDansLot(lot: LotNumerisation, inputEl?: HTMLInputElement): void {
     const fichiers = this.fichiersParLot()[lot.id] ?? [];
-    if (fichiers.length === 0) return;
+    const typeDocumentId = this.typesParLot()[lot.id];
+    if (fichiers.length === 0 || !typeDocumentId) return;
     this.envoiImport.set(true);
-    this.lotsService.importerDocuments(lot.id, fichiers).subscribe({
+    this.lotsService.importerDocuments(lot.id, typeDocumentId, fichiers).subscribe({
       next: () => {
         this.envoiImport.set(false);
         this.fichiersParLot.update((map) => {
@@ -336,24 +537,103 @@ export class NumerisationComponent {
     this.changerStatut(lot, 'en_controle');
   }
 
-  protected archiverLot(lot: LotNumerisation): void {
-    this.envoiImport.set(true);
-    this.lotsService.archiverLot(lot.id).subscribe({
-      next: (res) => {
-        this.envoiImport.set(false);
-        this.notifications.succes(this.traductions.traduire('digitization.archive-success'));
-        if (this.selection()?.id === lot.id) this.selection.set(res.lot);
-        this.chargerLots();
+  protected ouvrirArchivage(lot: LotNumerisation): void {
+    this.lotAArchiver.set(lot);
+    this.formulaireArchivage.set(true);
+    this.chargementArchivage.set(true);
+    forkJoin({
+      documents: this.toutesLesPages((page) =>
+        this.documentsService.lister(page, '', { lot: lot.id }),
+      ),
+      dossiers: this.toutesLesPages((page) => this.dossiersService.lister(page)),
+      emplacements: this.toutesLesPages((page) =>
+        this.conservationService.emplacements(page),
+      ),
+      regles: this.toutesLesPages((page) => this.conservationService.regles(page)),
+    }).subscribe({
+      next: ({ documents, dossiers, emplacements, regles }) => {
+        this.documentsArchivage.set(documents);
+        this.dossiersArchivage.set(dossiers);
+        this.emplacementsArchivage.set(emplacements);
+        this.reglesArchivage.set(regles);
+        this.affectations.set(
+          Object.fromEntries(
+            documents.map((document) => [
+              document.id,
+              {
+                dossier: document.dossier,
+                emplacement: document.emplacement,
+              },
+            ]),
+          ),
+        );
+        this.chargementArchivage.set(false);
       },
       error: (err: HttpErrorResponse) => {
-        this.envoiImport.set(false);
-        this.notifications.erreur(messageApi(err, "Impossible d'archiver ce lot."));
+        this.chargementArchivage.set(false);
+        this.notifications.erreur(
+          messageApi(err, "Impossible de charger les données nécessaires à l'archivage."),
+        );
       },
     });
   }
 
+  protected modifierAffectation(
+    documentId: number,
+    champ: 'dossier' | 'emplacement',
+    event: Event,
+  ): void {
+    const select = event.target;
+    if (!(select instanceof HTMLSelectElement)) return;
+    const valeur = Number(select.value);
+    const affectation = this.affectations()[documentId] ?? {
+      dossier: null,
+      emplacement: null,
+    };
+    this.affectations.update((items) => ({
+      ...items,
+      [documentId]: champ === 'dossier'
+        ? { ...affectation, dossier: valeur > 0 ? valeur : null }
+        : { ...affectation, emplacement: valeur > 0 ? valeur : null },
+    }));
+  }
+
+  protected confirmerArchivage(): void {
+    const lot = this.lotAArchiver();
+    if (!lot || !this.archivagePret() || this.sauvegarde()) return;
+    const affectations: AffectationArchivage[] = [];
+    for (const document of this.documentsArchivage()) {
+      const affectation = this.affectations()[document.id];
+      if (affectation?.dossier == null || affectation?.emplacement == null) return;
+      affectations.push({
+        document: document.id,
+        dossier: affectation.dossier,
+        emplacement: affectation.emplacement,
+      });
+    }
+    this.sauvegarde.set(true);
+    this.lotsService.archiverLot(lot.id, affectations).subscribe({
+      next: (res) => {
+        this.sauvegarde.set(false);
+        this.formulaireArchivage.set(false);
+        this.notifications.succes(
+          this.traductions.traduire('digitization.archive-success'),
+        );
+        if (this.selection()?.id === lot.id) this.selection.set(res.lot);
+        this.chargerLots();
+      },
+      error: (err: HttpErrorResponse) =>
+        this.echec(err, 'conservation.error.action'),
+    });
+  }
+
+  protected fermerArchivage(): void {
+    this.formulaireArchivage.set(false);
+    this.lotAArchiver.set(null);
+  }
+
   protected creerLot(): void {
-    if (this.lotForm.invalid) {
+    if (this.lotForm.invalid || this.sauvegarde()) {
       this.lotForm.markAllAsTouched();
       return;
     }
@@ -389,7 +669,7 @@ export class NumerisationComponent {
 
   protected controler(): void {
     const lot = this.selection();
-    if (!lot || this.controleForm.invalid) {
+    if (!lot || this.controleForm.invalid || this.sauvegarde()) {
       this.controleForm.markAllAsTouched();
       return;
     }
@@ -397,6 +677,7 @@ export class NumerisationComponent {
     this.controlesService.creer(lot.id, this.controleForm.getRawValue()).subscribe({
       next: (controle) => {
         this.sauvegarde.set(false);
+        this.formulaireControle.set(false);
         this.notifications.succes(this.traductions.traduire('digitization.decision-saved'));
         this.controles.update((items) => [controle, ...items]);
         this.chargerLots();
@@ -469,9 +750,9 @@ export class NumerisationComponent {
 
   private chargerOcr(): void {
     this.chargementOcr.set(true);
-    this.tachesService.lister().subscribe({
-      next: (resultat) => {
-        this.taches.set(resultat.results);
+    this.toutesLesPages((page) => this.tachesService.lister(page)).subscribe({
+      next: (taches) => {
+        this.taches.set(taches);
         this.chargementOcr.set(false);
       },
       error: (err: HttpErrorResponse) => {
@@ -479,5 +760,35 @@ export class NumerisationComponent {
         this.notifications.erreur(messageApi(err, 'Impossible de charger les tâches OCR.'));
       },
     });
+  }
+
+  private echec(err: HttpErrorResponse, cle: string): void {
+    this.sauvegarde.set(false);
+    this.chargementArchivage.set(false);
+    this.notifications.erreur(
+      messageApi(err, this.traductions.traduire(cle)),
+    );
+  }
+
+  private toutesLesPages<T>(
+    charger: (page: number) => Observable<PageResultat<T>>,
+  ): Observable<T[]> {
+    return charger(1).pipe(
+      switchMap((premiere) => {
+        const taillePage = premiere.results.length || 1;
+        const nombrePages = Math.ceil(premiere.count / taillePage);
+        if (nombrePages <= 1) return of(premiere.results);
+        return forkJoin(
+          Array.from({ length: nombrePages - 1 }, (_, index) =>
+            charger(index + 2),
+          ),
+        ).pipe(
+          map((autres) => [
+            ...premiere.results,
+            ...autres.flatMap((page) => page.results),
+          ]),
+        );
+      }),
+    );
   }
 }

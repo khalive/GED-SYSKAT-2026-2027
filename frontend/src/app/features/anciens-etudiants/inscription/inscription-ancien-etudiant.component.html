@@ -2,47 +2,51 @@
   @if (confirmation()) {
     <div class="confirmation">
       <span class="success-icon"><app-icon name="check" [size]="25" /></span>
-      <span class="kicker">Votre demande est enregistrée</span>
-      <h1 class="titre">Merci, {{ form.controls.first_name.value }}.</h1>
+      <span class="kicker">{{ 'alumni.register.submitted' | t }}</span>
+      <h1 class="titre">{{ 'alumni.register.thanks' | t }}, {{ form.controls.first_name.value }}.</h1>
       <p class="sous-titre">{{ confirmation() }}</p>
-      <p class="notice">L’administration vérifiera les informations avant d’activer votre accès.</p>
-      <a routerLink="/login" class="btn btn-primary btn-block">Retour à la connexion</a>
+      <p class="notice">{{ 'alumni.register.activation' | t }}</p>
+      <a routerLink="/login" class="btn btn-primary btn-block">{{ 'alumni.register.back-login' | t }}</a>
     </div>
   } @else {
-    <span class="kicker"><app-icon name="graduation-cap" [size]="16" /> Espace alumni</span>
-    <h1 class="titre">Retrouvons votre parcours</h1>
-    <p class="sous-titre">Déposez une demande sécurisée pour accéder aux services réservés aux anciens étudiants.</p>
+    <app-modal [open]="formulaireOuvert()" [title]="'alumni.register.title' | t"
+      [subtitle]="'alumni.register.description' | t" (closed)="formulaireOuvert.set(false)">
+    <span class="kicker"><app-icon name="graduation-cap" [size]="16" /> {{ 'alumni.kicker' | t }}</span>
 
     <form [formGroup]="form" (ngSubmit)="soumettre()" novalidate>
-      <h2 class="section-title">Votre compte</h2>
+      <h2 class="section-title">{{ 'alumni.register.account' | t }}</h2>
       <div class="two-fields">
-        <label class="field"><span>Prénom</span><input formControlName="first_name" autocomplete="given-name" /></label>
-        <label class="field"><span>Nom</span><input formControlName="last_name" autocomplete="family-name" /></label>
+      <label class="field"><span>{{ 'auth.first-name' | t }}</span><input formControlName="first_name" autocomplete="given-name" [placeholder]="'placeholder.first-name' | t" /><app-field-error [control]="form.controls.first_name" /></label>
+      <label class="field"><span>{{ 'auth.last-name' | t }}</span><input formControlName="last_name" autocomplete="family-name" [placeholder]="'placeholder.last-name' | t" /><app-field-error [control]="form.controls.last_name" /></label>
       </div>
-      <label class="field"><span>Identifiant</span><input formControlName="username" autocomplete="username" /></label>
-      <div class="two-fields">
-        <label class="field"><span>E-mail</span><input type="email" formControlName="email" autocomplete="email" /></label>
-        <label class="field"><span>Téléphone <small>(facultatif)</small></span><input type="tel" formControlName="telephone" autocomplete="tel" /></label>
-      </div>
-      <app-password-field id="password-alumni" label="Mot de passe" autocomplete="new-password"
+      <label class="field"><span>{{ 'auth.username' | t }}</span><input formControlName="username" autocomplete="username" [placeholder]="'placeholder.username' | t" /><app-field-error [control]="form.controls.username" /></label>
+      <label class="field"><span>{{ 'auth.email' | t }}</span><input type="email" formControlName="email" autocomplete="email" [placeholder]="'placeholder.email' | t" /><app-field-error [control]="form.controls.email" /></label>
+      <label class="field"><span>{{ 'profile.phone' | t }} <small>({{ 'alumni.register.optional' | t }})</small></span><input type="tel" formControlName="telephone" autocomplete="tel" [placeholder]="'placeholder.phone' | t" /><app-field-error [control]="form.controls.telephone" /></label>
+      <app-password-field id="password-alumni" [label]="'auth.password' | t" autocomplete="new-password"
                           [control]="form.controls.password" [force]="true" />
 
-      <h2 class="section-title academic">Vérification du parcours</h2>
+      <h2 class="section-title academic">{{ 'alumni.register.academic-check' | t }}</h2>
       <div class="two-fields">
-        <label class="field"><span>Matricule étudiant</span><input formControlName="matricule" /></label>
-        <label class="field"><span>Numéro de CNI</span><input formControlName="cni" autocomplete="off" /></label>
+      <label class="field"><span>{{ 'alumni.register.student-number' | t }}</span><input formControlName="matricule" [placeholder]="'placeholder.matricule' | t" /><app-field-error [control]="form.controls.matricule" /></label>
+      <label class="field"><span>{{ 'alumni.cni' | t }}</span><input formControlName="cni" autocomplete="off" [placeholder]="'placeholder.cni' | t" /><app-field-error [control]="form.controls.cni" /></label>
       </div>
       <div class="two-fields">
-        <label class="field"><span>Date de naissance</span><input type="date" formControlName="date_naissance" /></label>
-        <label class="field"><span>Année de promotion</span><input type="number" formControlName="annee_promotion" min="1950" [max]="anneeMax" /></label>
+      <label class="field"><span>{{ 'alumni.birth-date' | t }}</span><input type="date" formControlName="date_naissance" /><app-field-error [control]="form.controls.date_naissance" /></label>
+      <label class="field"><span>{{ 'alumni.register.promotion-year' | t }}</span><input type="number" formControlName="annee_promotion" min="1950" [max]="anneeMax" [placeholder]="'placeholder.year' | t" /><app-field-error [control]="form.controls.annee_promotion" /></label>
       </div>
-      <label class="field"><span>Filière</span><input formControlName="filiere" placeholder="Ex. Gestion" /></label>
+      <label class="field"><span>{{ 'alumni.register.major' | t }}</span><input formControlName="filiere" [placeholder]="'alumni.register.major-example' | t" /><app-field-error [control]="form.controls.filiere" /></label>
 
       @if (erreur()) { <div class="alert alert-error" role="alert"><app-icon name="alert" [size]="18" />{{ erreur() }}</div> }
-      <button class="btn btn-primary btn-block" type="submit" [disabled]="envoi()">
-        {{ envoi() ? 'Envoi en cours…' : 'Envoyer ma demande' }}
+      <div class="form-actions">
+      <button class="btn btn-secondary btn-block" type="button" [disabled]="envoi()" (click)="formulaireOuvert.set(false)">
+        {{ 'modal.cancel' | t }}
       </button>
+      <button class="btn btn-primary btn-block" type="submit" [disabled]="form.invalid || envoi()">
+      {{ (envoi() ? 'alumni.register.sending' : 'alumni.register.submit') | t }}
+      </button>
+      </div>
     </form>
+    </app-modal>
     <p class="signin">Vous avez déjà un accès ? <a routerLink="/login">Se connecter</a></p>
   }
 </app-auth-layout>

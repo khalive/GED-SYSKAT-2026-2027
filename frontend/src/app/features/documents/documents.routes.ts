@@ -7,7 +7,7 @@ export const documentsRoutes: Routes = [
     path: '',
     title: 'Documents · GED ENG',
     canActivate: [permissionGuard],
-    data: { permission: 'document.consulter' },
+    data: { permissions: ['document.consulter', 'document.creer'] },
     loadComponent: () =>
       import('./pages/documents/documents.component').then((m) => m.DocumentsComponent),
   },

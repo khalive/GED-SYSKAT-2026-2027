@@ -63,17 +63,19 @@ a:hover { text-decoration: underline; }
   &:hover:not(:disabled) { background: var(--surface-2); color: var(--text); } }
 
 /* ---------- Champs ---------- */
-.field { margin-bottom: 1.1rem; label { display: block; margin-bottom: .35rem; font-size: .88rem; font-weight: 600; } }
+.field { display: grid; gap: .45rem; margin-bottom: 1.35rem;
+  label, > span { display: block; margin-bottom: .35rem; font-size: .88rem; font-weight: 600; }
+}
 .input-wrap { position: relative;
-  input, select {
-    width: 100%; padding: .72rem .9rem; padding-inline-start: 2.7rem; padding-inline-end: 2.7rem;
+  input, select, textarea {
+    width: 100%; padding: .78rem .95rem; padding-inline-start: 2.75rem; padding-inline-end: 2.75rem;
     background: var(--surface); color: var(--text); border: 1px solid var(--border);
     border-radius: var(--r-sm); font: inherit; transition: border-color .15s, box-shadow .15s;
     &::placeholder { color: var(--muted); opacity: .7; }
     &:focus { outline: none; border-color: var(--brand); box-shadow: 0 0 0 4px var(--brand-soft); }
     &.ng-invalid.ng-touched { border-color: var(--danger); }
   }
-  input.sans-icone { padding-inline-start: .9rem; }
+  input.sans-icone, select.sans-icone, textarea.sans-icone { padding-inline-start: .95rem; }
   .lead { position: absolute; inset-inline-start: .85rem; top: 50%; transform: translateY(-50%); color: var(--muted); pointer-events: none; }
   .toggle { position: absolute; inset-inline-end: .35rem; top: 50%; transform: translateY(-50%); }
 }
@@ -85,10 +87,17 @@ a:hover { text-decoration: underline; }
   &.alert-error { background: var(--danger-soft); color: var(--danger); }
   &.alert-success { background: var(--success-soft); color: var(--success); }
   &.alert-info { background: var(--info-soft); color: var(--info); } }
-.card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r); padding: 1.5rem; box-shadow: var(--shadow); }
-.card-titre { margin: 0 0 .25rem; font-size: 1.05rem; }
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r); padding: 1.75rem; box-shadow: var(--shadow); }
+.card-titre { margin: 0 0 .6rem; font-size: 1.05rem; }
 .chip { display: inline-flex; align-items: center; padding: .2rem .65rem; border-radius: 999px; background: var(--brand-soft); color: var(--brand); font-size: .8rem; font-weight: 600; }
 .chip-neutre { background: var(--surface-2); color: var(--muted); }
+.table-wrapper, .table-wrap, .table-conteneur { overflow-x: auto; }
+.data-table { width: 100%; border-collapse: collapse; text-align: start; font-size: .9rem; }
+.data-table th, .data-table td { padding: .7rem .85rem; border-bottom: 1px solid var(--border); text-align: start; }
+.data-table th { background: var(--surface-2); color: var(--muted); font-size: .78rem; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; white-space: nowrap; }
+.data-table td { vertical-align: middle; }
+.data-table tbody tr:last-child td { border-bottom: 0; }
+.data-table tbody tr:hover td { background: color-mix(in srgb, var(--brand) 4%, transparent); }
 .page { max-width: 1040px; margin: 0 auto; }
 .grille { display: grid; gap: 1.1rem; }
 .lien-oublie { margin: -.4rem 0 1.1rem; text-align: end; font-size: .88rem; }

@@ -6,6 +6,7 @@ import { environment } from '../../../environments/environment';
 import {
   ConfigurationSysteme,
   NotificationPage,
+  PreferenceNotification,
   Sauvegarde,
   SauvegardePage,
   SupervisionSysteme,
@@ -18,6 +19,18 @@ export class CoreApiService {
 
   notifications(): Observable<NotificationPage> {
     return this.http.get<NotificationPage>(`${this.base}/notifications/`);
+  }
+
+  notificationsEnvoyees(): Observable<NotificationPage> {
+    return this.http.get<NotificationPage>(`${this.base}/notifications/envoyees/`);
+  }
+
+  preferencesNotification(): Observable<PreferenceNotification> {
+    return this.http.get<PreferenceNotification>(`${this.base}/notifications/preferences/`);
+  }
+
+  majPreferencesNotification(payload: PreferenceNotification): Observable<PreferenceNotification> {
+    return this.http.patch<PreferenceNotification>(`${this.base}/notifications/preferences/`, payload);
   }
 
   marquerNotificationLue(id: number): Observable<unknown> {

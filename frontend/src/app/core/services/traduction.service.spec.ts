@@ -49,13 +49,16 @@ describe('LangueService and TraductionService', () => {
   it('translates the new workflow and system screens in all supported languages', () => {
     expect(traductions.traduire('requests.title')).toBe('Demandes administratives');
     expect(traductions.traduire('system.title')).toBe('Sauvegardes');
+    expect(traductions.traduire('alumni.register.title')).toBe('Retrouvons votre parcours');
 
     langue.appliquer('ar');
     expect(traductions.traduire('requests.title')).toBe('الطلبات الإدارية');
     expect(traductions.traduire('system.title')).toBe('النسخ الاحتياطية');
+    expect(traductions.traduire('alumni.register.title')).toBe('لنتحقق من مسارك الدراسي');
 
     langue.appliquer('en');
     expect(traductions.traduire('requests.title')).toBe('Administrative requests');
     expect(traductions.traduire('system.title')).toBe('Backups');
+    expect(traductions.traduire('alumni.register.title')).toBe('Let’s verify your academic history');
   });
 });

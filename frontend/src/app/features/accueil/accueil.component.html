@@ -56,7 +56,7 @@
               <span class="muted">{{ 'home.documents-count' | t }}</span>
               <div class="statuts">
                 @for (statut of documents.par_statut; track statut.statut) {
-                  @if (statut.nombre > 0) { <span>{{ statut.statut }} : {{ statut.nombre }}</span> }
+                  @if (statut.nombre > 0) { <span>{{ statut.statut | statutDoc }} : {{ statut.nombre }}</span> }
                 }
               </div>
             </article>

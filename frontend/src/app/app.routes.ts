@@ -5,6 +5,7 @@ import {
   ancienEtudiantGuard,
   auditGuard,
   authGuard,
+  directionGuard,
   guestGuard,
 } from './core/guards/auth.guard';
 import { permissionGuard } from './core/guards/permission.guard';
@@ -157,6 +158,53 @@ export const routes: Routes = [
         },
         loadComponent: () =>
           import('./features/core/systeme.component').then((m) => m.SystemeComponent),
+      },
+      {
+        path: 'direction',
+        title: 'Espace Direction · GED ENG',
+        canActivate: [directionGuard],
+        loadComponent: () =>
+          import('./features/direction/direction.component').then((m) => m.DirectionComponent),
+      },
+      {
+        path: 'scolarite',
+        title: 'Espace Scolarité · GED ENG',
+        canActivate: [permissionGuard],
+        data: {
+          permissions: [
+            'dossiers_etudiants.consulter',
+            'duplicata.verifier',
+            'documents.generer',
+          ],
+        },
+        loadComponent: () =>
+          import('./features/scolarite/scolarite.component').then((m) => m.ScolariteComponent),
+      },
+      {
+        path: 'financier',
+        title: 'Espace Financier · GED ENG',
+        canActivate: [permissionGuard],
+        data: { permission: 'paiements.verifier' },
+        loadComponent: () =>
+          import('./features/financier/financier.component').then((m) => m.FinancierComponent),
+      },
+      {
+        path: 'rh',
+        title: 'Espace Agent RH · GED ENG',
+        canActivate: [permissionGuard],
+        data: {
+          permissions: ['dossiers_personnel.consulter', 'dossiers_personnel.gerer'],
+        },
+        loadComponent: () =>
+          import('./features/rh/rh.component').then((m) => m.RhComponent),
+      },
+      {
+        path: 'enseignant',
+        title: 'Espace Enseignant · GED ENG',
+        canActivate: [permissionGuard],
+        data: { permission: 'pv_notes.consulter' },
+        loadComponent: () =>
+          import('./features/enseignant/enseignant.component').then((m) => m.EnseignantComponent),
       },
       {
         path: 'profil-etudiant',

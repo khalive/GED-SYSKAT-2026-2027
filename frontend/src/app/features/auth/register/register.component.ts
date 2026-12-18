@@ -8,7 +8,9 @@ import { NotificationService } from '../../../core/services/notification.service
 import { TraductionService } from '../../../core/services/traduction.service';
 import { appliquerErreursChamps, messageApi } from '../../../core/utils/http-erreur';
 import { correspondance } from '../../../core/utils/validators';
+import { FieldErrorComponent } from '../../../shared/field-error/field-error.component';
 import { IconComponent } from '../../../shared/icon/icon.component';
+import { ModalComponent } from '../../../shared/modal/modal.component';
 import { PasswordFieldComponent } from '../../../shared/password-field/password-field.component';
 import { TraductionPipe } from '../../../shared/traduction.pipe';
 import { AuthLayoutComponent } from '../auth-layout/auth-layout.component';
@@ -19,6 +21,8 @@ import { AuthLayoutComponent } from '../auth-layout/auth-layout.component';
     ReactiveFormsModule,
     RouterLink,
     IconComponent,
+    ModalComponent,
+    FieldErrorComponent,
     PasswordFieldComponent,
     AuthLayoutComponent,
     TraductionPipe,
@@ -35,6 +39,7 @@ export class RegisterComponent {
   protected readonly envoi = signal(false);
   protected readonly erreur = signal<string | null>(null);
   protected readonly confirmation = signal<string | null>(null);
+  protected readonly formulaireOuvert = signal(true);
 
   protected readonly form = this.fb.group(
     {
@@ -62,20 +67,21 @@ export class RegisterComponent {
       next: (reponse) => {
         this.envoi.set(false);
         this.confirmation.set(reponse.detail);
+        this.formulaireOuvert.set(false);
         this.notifications.confirmation(this.traductions.traduire('auth.register.sent'));
       },
       error: (err: HttpErrorResponse) => {
         this.envoi.set(false);
-        const champs = appliquerErreursChamps(err, {
+        appliquerErreursChamps(err, {
           first_name: this.form.controls.first_name,
           last_name: this.form.controls.last_name,
           username: this.form.controls.username,
           email: this.form.controls.email,
           password: this.form.controls.password,
         });
-        if (!champs) {
-          this.erreur.set(messageApi(err, 'Impossible de transmettre la demande. Réessayez.'));
-        }
+        const messageErreur = messageApi(err, 'Impossible de transmettre la demande. Réessayez.');
+        this.erreur.set(messageErreur);
+        this.notifications.erreur(messageErreur);
       },
     });
   }

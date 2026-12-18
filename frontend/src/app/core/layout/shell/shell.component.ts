@@ -1,5 +1,7 @@
-import { Component, HostListener, computed, inject, signal } from '@angular/core';
-import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { Component, HostListener, OnDestroy, computed, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { IsActiveMatchOptions, NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { filter } from 'rxjs';
 
 import { LIBELLES_TYPE, Langue } from '../../models/auth.models';
 import { AuthService } from '../../services/auth.service';
@@ -8,17 +10,19 @@ import { TraductionService } from '../../services/traduction.service';
 import { ThemeService } from '../../services/theme.service';
 import { messageApi } from '../../utils/http-erreur';
 import { IconComponent } from '../../../shared/icon/icon.component';
+import { BreadcrumbComponent } from '../../../shared/breadcrumb/breadcrumb.component';
+import { ConfirmModalComponent } from '../../../shared/modal/confirm-modal.component';
 import { TraductionPipe } from '../../../shared/traduction.pipe';
 
 const CLE_SIDEBAR = 'ged.sidebar';
 
 @Component({
   selector: 'app-shell',
-  imports: [RouterOutlet, RouterLink, RouterLinkActive, IconComponent, TraductionPipe],
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, IconComponent, BreadcrumbComponent, ConfirmModalComponent, TraductionPipe],
   templateUrl: './shell.component.html',
   styleUrl: './shell.component.scss',
 })
-export class ShellComponent {
+export class ShellComponent implements OnDestroy {
   protected readonly auth = inject(AuthService);
   protected readonly theme = inject(ThemeService);
   protected readonly notifs = inject(NotificationService);
@@ -28,7 +32,55 @@ export class ShellComponent {
   protected readonly reduit = signal(this.lireReduit());
   protected readonly mobileOuvert = signal(false);
   protected readonly menu = signal<'notif' | 'user' | null>(null);
+  protected readonly ongletNotif = signal<'recues' | 'envoyees'>('recues');
+  protected readonly deconnexionModaleOuverte = signal(false);
   protected readonly annee = new Date().getFullYear();
+  protected readonly routeExacte: IsActiveMatchOptions = {
+    paths: 'exact',
+    queryParams: 'ignored',
+    matrixParams: 'ignored',
+    fragment: 'ignored',
+  };
+  protected readonly urlCourante = signal(this.router.url);
+  protected readonly estRouteDocuments = computed(() => {
+    const chemin = this.urlCourante().split('?')[0].split('#')[0];
+    return chemin === '/documents' || (
+      /^\/documents\/[^/]+$/.test(chemin)
+      && !['/documents/types', '/documents/dossiers'].includes(chemin)
+    );
+  });
+
+  protected estSectionSystemeActive(
+    section: 'supervision' | 'sauvegardes' | 'parametres',
+  ): boolean {
+    const [cheminAvecRequete, fragment] = this.urlCourante().split('#');
+    return cheminAvecRequete.split('?')[0] === '/systeme' && fragment === section;
+  }
+
+  private aRole(code: string): boolean {
+    const user = this.auth.user();
+    return Boolean(user && (user.type_utilisateur === code || user.roles.some((r) => r.code === code)));
+  }
+
+  protected readonly peutVoirEspaceDirection = computed(() =>
+    this.aRole('direction'),
+  );
+
+  protected readonly peutVoirEspaceScolarite = computed(() =>
+    this.aRole('scolarite'),
+  );
+
+  protected readonly peutVoirEspaceFinancier = computed(() =>
+    this.aRole('financier'),
+  );
+
+  protected readonly peutVoirEspaceRh = computed(() =>
+    this.aRole('agent_rh'),
+  );
+
+  protected readonly peutVoirEspaceEnseignant = computed(() =>
+    this.aRole('enseignant'),
+  );
 
   protected readonly peutConsulterDemandes = computed(() =>
     [
@@ -50,14 +102,6 @@ export class ShellComponent {
       'eliminations.executer',
     ].some((permission) => this.auth.hasPermission(permission)),
   );
-  protected readonly peutGererSauvegardes = computed(() =>
-    [
-      'sauvegardes.gerer',
-      'supervision.consulter',
-      'systeme.parametres.gerer',
-    ].some((permission) => this.auth.hasPermission(permission)),
-  );
-
   private readonly peutAfficherLiensDocumentaires = computed(() => {
     const user = this.auth.user();
     if (!user) return false;
@@ -65,17 +109,19 @@ export class ShellComponent {
     const codes = user.roles.map((r) => r.code);
     const rolesAutorises = [
       'administrateur',
-      'super_administrateur',
-      'direction',
-      'scolarite',
       'agent_rh',
       'financier',
+      'operateur',
+      'controleur',
+      'archiviste',
     ];
     return codes.some((code) => rolesAutorises.includes(code));
   });
 
   protected readonly peutConsulterDocuments = computed(
-    () => this.peutAfficherLiensDocumentaires() && this.auth.hasPermission('document.consulter'),
+    () =>
+      this.auth.hasPermission('document.creer') ||
+      (this.peutAfficherLiensDocumentaires() && this.auth.hasPermission('document.consulter')),
   );
   protected readonly peutConsulterTypes = computed(
     () => this.peutAfficherLiensDocumentaires() && this.auth.hasPermission('type_document.consulter'),
@@ -121,7 +167,20 @@ export class ShellComponent {
   });
 
   constructor() {
+    this.notifs.chargerPreferences();
     this.notifs.chargerServeur();
+    this.notifs.chargerEnvoyees();
+    this.notifs.demarrerSynchronisation();
+    this.router.events
+      .pipe(
+        filter((evt): evt is NavigationEnd => evt instanceof NavigationEnd),
+        takeUntilDestroyed(),
+      )
+      .subscribe((evt) => this.urlCourante.set(evt.urlAfterRedirects));
+  }
+
+  ngOnDestroy(): void {
+    this.notifs.arreterSynchronisation();
   }
 
   @HostListener('document:click')
@@ -132,7 +191,12 @@ export class ShellComponent {
 
   protected basculerMenu(nom: 'notif' | 'user', evt: Event): void {
     evt.stopPropagation();
-    this.menu.update((m) => (m === nom ? null : nom));
+    const suivant = this.menu() === nom ? null : nom;
+    this.menu.set(suivant);
+    if (suivant === 'notif') {
+      this.notifs.chargerServeur();
+      this.notifs.chargerEnvoyees();
+    }
   }
 
   protected basculerReduit(): void {
@@ -155,8 +219,19 @@ export class ShellComponent {
     });
   }
 
-  protected allerAuProfil(): void {
-    this.router.navigate(['/profil']);
+  protected demanderDeconnexion(): void {
+    this.menu.set(null);
+    this.deconnexionModaleOuverte.set(true);
+  }
+
+  protected confirmerDeconnexion(): void {
+    this.deconnexionModaleOuverte.set(false);
+    this.auth.logout();
+  }
+
+  protected allerAuProfil(edition = false): void {
+    this.menu.set(null);
+    this.router.navigate(['/profil'], edition ? { queryParams: { edition: 'profil' } } : undefined);
   }
 
   private lireReduit(): boolean {

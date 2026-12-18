@@ -6,13 +6,16 @@ import { AuthService } from '../../../../core/services/auth.service';
 import { NotificationService } from '../../../../core/services/notification.service';
 import { TraductionService } from '../../../../core/services/traduction.service';
 import { appliquerErreursChamps, messageApi } from '../../../../core/utils/http-erreur';
+import { FieldErrorComponent } from '../../../../shared/field-error/field-error.component';
+import { ConfirmModalComponent } from '../../../../shared/modal/confirm-modal.component';
+import { ModalComponent } from '../../../../shared/modal/modal.component';
 import { TraductionPipe } from '../../../../shared/traduction.pipe';
 import { ChampMetadonnee, TypeChamp, TypeDocumentListe } from '../../models/ged.models';
 import { TypesDocumentsService } from '../../services/types-documents.service';
 
 @Component({
   selector: 'app-types-documents',
-  imports: [ReactiveFormsModule, TraductionPipe],
+  imports: [ReactiveFormsModule, ModalComponent, ConfirmModalComponent, FieldErrorComponent, TraductionPipe],
   template: `
     <main class="page">
       <header class="heading">
@@ -42,8 +45,8 @@ import { TypesDocumentsService } from '../../services/types-documents.service';
         <section class="card state"><strong>{{ 'types.empty' | t }}</strong><span>{{ 'types.create-help' | t }}</span></section>
       } @else {
         <section class="card table-wrap">
-          <table>
-            <thead><tr><th>{{ 'types.code' | t }}</th><th>{{ 'types.label' | t }}</th><th>{{ 'types.confidentiality' | t }}</th><th>{{ 'types.fields' | t }}</th><th></th></tr></thead>
+          <table class="data-table">
+            <thead><tr><th scope="col">{{ 'types.code' | t }}</th><th scope="col">{{ 'types.label' | t }}</th><th scope="col">{{ 'types.confidentiality' | t }}</th><th scope="col">{{ 'types.fields' | t }}</th><th scope="col">{{ 'documents.actions' | t }}</th></tr></thead>
             <tbody>
               @for (type of types(); track type.id) {
                 <tr>
@@ -68,34 +71,36 @@ import { TypesDocumentsService } from '../../services/types-documents.service';
         </section>
       }
 
-      @if (edition()) {
-        <section class="card editor">
-          <header class="editor-heading">
-            <div>
-              <h2 class="card-titre">{{ (typeId() === null ? 'types.create' : 'types.edit') | t }}</h2>
-              <p class="muted">{{ 'types.required-help' | t }}</p>
-            </div>
-            <button type="button" class="btn btn-ghost" (click)="annuler()">{{ 'types.close' | t }}</button>
-          </header>
-          <form [formGroup]="form" (ngSubmit)="enregistrer()">
-            <div class="grid">
-              <label class="field"><span>{{ 'types.code-technical' | t }}</span><input class="sans-icone" formControlName="code" maxlength="50" />
-                @if (form.controls.code.touched && form.controls.code.invalid) { <small class="erreur-champ">{{ 'types.code-invalid' | t }}</small> }
-              </label>
-              <label class="field"><span>{{ 'types.label-fr' | t }}</span><input class="sans-icone" formControlName="libelle" maxlength="150" /></label>
-              <label class="field"><span>{{ 'types.label-ar' | t }}</span><input class="sans-icone" dir="rtl" formControlName="libelle_ar" maxlength="150" /></label>
-              <label class="check"><input type="checkbox" formControlName="confidentiel" /> {{ 'types.confidential' | t }}</label>
-              <label class="field roles"><span>{{ 'types.allowed-roles' | t }}</span>
-                <input class="sans-icone" [value]="rolesSaisis()" (input)="rolesSaisis.set(lireValeur($event))" />
-              </label>
-            </div>
-            <div class="actions">
-              <button class="btn btn-primary" type="submit" [disabled]="sauvegarde()">{{ (sauvegarde() ? 'types.saving' : 'types.save') | t }}</button>
-              @if (typeId() !== null) {
-                <button class="btn btn-secondary" type="button" (click)="supprimerType()">{{ 'types.delete' | t }}</button>
-              }
-            </div>
-          </form>
+      <app-modal
+        [open]="edition()"
+        [title]="(typeId() === null ? 'types.create' : 'types.edit') | t"
+        [subtitle]="'types.required-help' | t"
+        size="lg"
+        (closed)="annuler()">
+        <form [formGroup]="form" (ngSubmit)="enregistrer()" novalidate>
+          <div class="grid">
+            <label class="field"><span>{{ 'types.code-technical' | t }}</span><input class="sans-icone" formControlName="code" maxlength="50" [placeholder]="'placeholder.type-code' | t" />
+              <app-field-error [control]="form.controls.code" />
+            </label>
+            <label class="field"><span>{{ 'types.label-fr' | t }}</span><input class="sans-icone" formControlName="libelle" maxlength="150" [placeholder]="'placeholder.type-label' | t" />
+              <app-field-error [control]="form.controls.libelle" />
+            </label>
+            <label class="field"><span>{{ 'types.label-ar' | t }}</span><input class="sans-icone" dir="rtl" formControlName="libelle_ar" maxlength="150" [placeholder]="'placeholder.type-label-ar' | t" />
+              <app-field-error [control]="form.controls.libelle_ar" />
+            </label>
+            <label class="check"><input type="checkbox" formControlName="confidentiel" /> {{ 'types.confidential' | t }}</label>
+            <label class="field roles"><span>{{ 'types.allowed-roles' | t }}</span>
+              <input class="sans-icone" [value]="rolesSaisis()" (input)="rolesSaisis.set(lireValeur($event))" [placeholder]="'placeholder.roles-csv' | t" />
+            </label>
+          </div>
+          <div class="actions">
+            <button class="btn btn-ghost" type="button" [disabled]="sauvegarde()" (click)="annuler()">{{ 'types.close' | t }}</button>
+            @if (typeId() !== null) {
+              <button class="btn btn-secondary" type="button" [disabled]="sauvegarde()" (click)="supprimerType()">{{ 'types.delete' | t }}</button>
+            }
+            <button class="btn btn-primary" type="submit" [disabled]="form.invalid || sauvegarde()">{{ (sauvegarde() ? 'types.saving' : 'types.save') | t }}</button>
+          </div>
+        </form>
 
           @if (typeId() !== null) {
             <div class="fields">
@@ -109,7 +114,8 @@ import { TypesDocumentsService } from '../../services/types-documents.service';
                 </div>
               }
               <form class="new-field" [formGroup]="champForm" (ngSubmit)="ajouterChamp()">
-                <label class="field"><span>{{ 'types.field-name' | t }}</span><input class="sans-icone" formControlName="nom" /></label>
+                <label class="field"><span>{{ 'types.field-name' | t }}</span><input class="sans-icone" formControlName="nom" [placeholder]="'placeholder.field-name' | t" />
+                  <app-field-error [control]="champForm.controls.nom" /></label>
                 <label class="field"><span>{{ 'types.type' | t }}</span>
                   <select formControlName="type_champ">
                     <option value="texte">{{ 'types.text' | t }}</option><option value="nombre">{{ 'types.number' | t }}</option>
@@ -121,8 +127,16 @@ import { TypesDocumentsService } from '../../services/types-documents.service';
               </form>
             </div>
           }
-        </section>
-      }
+      </app-modal>
+
+      <app-confirm-modal
+        [open]="suppressionCible() !== null"
+        [title]="'modal.delete-title' | t"
+        [message]="messageSuppression()"
+        [confirmLabel]="'types.delete' | t"
+        [busy]="sauvegarde()"
+        (confirmed)="confirmerSuppression()"
+        (cancelled)="suppressionCible.set(null)" />
     </main>
   `,
   styles: `
@@ -132,10 +146,6 @@ import { TypesDocumentsService } from '../../services/types-documents.service';
     .kicker { color:var(--brand); font-size:.78rem; font-weight:700; letter-spacing:.08em; text-transform:uppercase; }
     .filters { margin-bottom:1rem; }
     .filters .field { max-width:30rem; margin:0; }
-    .table-wrap { overflow:auto; }
-    table { width:100%; border-collapse:collapse; text-align:start; }
-    th, td { padding:.85rem; border-bottom:1px solid var(--border); }
-    th { color:var(--muted); font-size:.78rem; }
     code { color:var(--brand); }
     .pagination, .actions { display:flex; justify-content:flex-end; align-items:center; gap:.7rem; margin-top:1rem; }
     .state { display:grid; justify-items:center; gap:.4rem; color:var(--muted); }
@@ -145,13 +155,18 @@ import { TypesDocumentsService } from '../../services/types-documents.service';
     .roles { grid-column:1/-1; }
     .check { display:flex; align-items:center; gap:.55rem; margin:0 0 1rem; }
     .fields { margin-top:1.5rem; border-top:1px solid var(--border); padding-top:1.2rem; }
-    .field-row { display:flex; flex-wrap:wrap; align-items:center; gap:1rem; padding:.7rem 0; border-bottom:1px solid var(--border); }
-    .field-row strong { min-width:8rem; }
+    .field-row { display:grid; grid-template-columns:minmax(8rem,1fr) auto auto auto; align-items:center; gap:1rem; padding:.7rem 0; border-bottom:1px solid var(--border); }
     .field-row label { display:flex; align-items:center; gap:.4rem; }
     .danger { color:var(--danger); }
-    .new-field { display:grid; grid-template-columns:1fr 1fr auto auto; align-items:end; gap:.8rem; margin-top:1rem; }
-    .new-field .field { margin-bottom:0; }
-    @media (max-width:760px) { .heading { align-items:flex-start; flex-direction:column; } .grid,.new-field { grid-template-columns:1fr; } }
+    .new-field { display:grid; grid-template-columns:minmax(15rem,2fr) minmax(12rem,1.5fr) auto auto; align-items:center; gap:.8rem; margin-top:1rem; }
+    .new-field .field { display:grid; grid-template-columns:max-content minmax(0,1fr); align-items:center; gap:.5rem; margin-bottom:0; }
+    .new-field .field app-field-error { grid-column:2; }
+    @media (max-width:760px) {
+      .heading { align-items:flex-start; flex-direction:column; }
+      .grid,.new-field,.field-row { grid-template-columns:1fr; }
+      .new-field .field { grid-template-columns:1fr; }
+      .new-field .field app-field-error { grid-column:1; }
+    }
   `,
 })
 export class TypesDocumentsComponent {
@@ -169,6 +184,7 @@ export class TypesDocumentsComponent {
   protected readonly recherche = signal('');
   protected readonly chargement = signal(false);
   protected readonly sauvegarde = signal(false);
+  protected readonly suppressionCible = signal<{ kind: 'type' } | { kind: 'champ'; champ: ChampMetadonnee } | null>(null);
   protected readonly erreur = signal('');
   protected readonly edition = signal(false);
   protected readonly rolesSaisis = signal('');
@@ -262,11 +278,10 @@ export class TypesDocumentsComponent {
     this.sauvegarde.set(true);
     const requete = id === null ? this.service.creer(data) : this.service.modifier(id, data);
     requete.subscribe({
-      next: (type) => {
+      next: () => {
         this.sauvegarde.set(false);
         this.notifications.succes(id === null ? 'Type créé.' : 'Type mis à jour.');
-        this.typeId.set(type.id);
-        this.modifier({ ...type, libelle_ar: type.libelle_ar });
+        this.annuler();
         this.charger();
       },
       error: (err: HttpErrorResponse) => {
@@ -289,8 +304,10 @@ export class TypesDocumentsComponent {
         this.champForm.reset({ nom: '', type_champ: 'texte', obligatoire: false });
         this.notifications.succes('Champ ajouté.');
       },
-      error: (err: HttpErrorResponse) =>
-        this.notifications.erreur(messageApi(err, 'Impossible d’ajouter le champ.')),
+      error: (err: HttpErrorResponse) => {
+        appliquerErreursChamps(err, this.champForm.controls);
+        this.notifications.erreur(messageApi(err, 'Impossible d’ajouter le champ.'));
+      },
     });
   }
 
@@ -307,30 +324,58 @@ export class TypesDocumentsComponent {
   }
 
   protected supprimerChamp(champ: ChampMetadonnee): void {
-    const typeId = this.typeId();
-    if (typeId === null || !window.confirm(this.traductions.traduire('types.confirm.remove-field', { field: champ.nom }))) return;
-    this.service.supprimerChamp(typeId, champ.id).subscribe({
-      next: () => {
-        this.champs.update((items) => items.filter((item) => item.id !== champ.id));
-        this.notifications.succes('Champ retiré.');
-      },
-      error: (err: HttpErrorResponse) =>
-        this.notifications.erreur(messageApi(err, 'Impossible de retirer ce champ.')),
-    });
+    if (this.typeId() === null) return;
+    this.suppressionCible.set({ kind: 'champ', champ });
   }
 
   protected supprimerType(): void {
-    const id = this.typeId();
-    if (id === null || !window.confirm(this.traductions.traduire('types.confirm.delete'))) return;
-    this.service.supprimer(id).subscribe({
-      next: () => {
-        this.notifications.succes('Type supprimé.');
-        this.annuler();
-        this.charger();
-      },
-      error: (err: HttpErrorResponse) =>
-        this.notifications.erreur(messageApi(err, 'Impossible de supprimer ce type.')),
-    });
+    if (this.typeId() === null) return;
+    this.suppressionCible.set({ kind: 'type' });
+  }
+
+  protected messageSuppression(): string {
+    const c = this.suppressionCible();
+    if (!c) return '';
+    return c.kind === 'champ'
+      ? this.traductions.traduire('types.confirm.remove-field', { field: c.champ.nom })
+      : this.traductions.traduire('types.confirm.delete');
+  }
+
+  protected confirmerSuppression(): void {
+    const c = this.suppressionCible();
+    const typeId = this.typeId();
+    if (!c || typeId === null) return;
+    this.sauvegarde.set(true);
+    if (c.kind === 'champ') {
+      this.service.supprimerChamp(typeId, c.champ.id).subscribe({
+        next: () => {
+          this.sauvegarde.set(false);
+          this.suppressionCible.set(null);
+          this.champs.update((items) => items.filter((item) => item.id !== c.champ.id));
+          this.notifications.succes('Champ retiré.');
+        },
+        error: (err: HttpErrorResponse) => {
+          this.sauvegarde.set(false);
+          this.suppressionCible.set(null);
+          this.notifications.erreur(messageApi(err, 'Impossible de retirer ce champ.'));
+        },
+      });
+    } else {
+      this.service.supprimer(typeId).subscribe({
+        next: () => {
+          this.sauvegarde.set(false);
+          this.suppressionCible.set(null);
+          this.notifications.succes('Type supprimé.');
+          this.annuler();
+          this.charger();
+        },
+        error: (err: HttpErrorResponse) => {
+          this.sauvegarde.set(false);
+          this.suppressionCible.set(null);
+          this.notifications.erreur(messageApi(err, 'Impossible de supprimer ce type.'));
+        },
+      });
+    }
   }
 
   protected annuler(): void {
