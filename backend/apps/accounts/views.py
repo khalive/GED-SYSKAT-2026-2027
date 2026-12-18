@@ -62,6 +62,7 @@ from .serializers import (
     RoleGestionSerializer,
     RoleSimpleSerializer,
     UtilisateurSerializer,
+    ROLE_CODES_RETIRES,
     ROLE_SYSTEME_CODES,
 )
 from apps.workflow.models import DocumentGenere
@@ -549,9 +550,10 @@ class PermissionMetierRequise(BasePermission):
         user = request.user
         if not user or not user.is_authenticated:
             return False
-        if user.is_superuser:
-            return True
-        if user.is_staff and not user.roles.exists():
+        if user.is_superuser and not (
+            user.type_utilisateur == Utilisateur.TypeUtilisateur.ADMINISTRATEUR
+            or user.a_role("administrateur")
+        ):
             return True
         permission_code = getattr(view, "permission_code", None)
         return bool(permission_code and user.a_permission(permission_code))
@@ -626,7 +628,10 @@ class RoleViewSet(ModelViewSet):
 
     @transaction.atomic
     def perform_destroy(self, instance):
-        if instance.code in ROLE_SYSTEME_CODES:
+        if (
+            instance.code in ROLE_SYSTEME_CODES
+            or instance.code in ROLE_CODES_RETIRES
+        ):
             raise ValidationError(
                 {"code": ["Un rôle système ne peut pas être supprimé."]}
             )
@@ -637,7 +642,14 @@ class RoleViewSet(ModelViewSet):
             utilisateur=self.request.user,
             entite="Role",
             id_cible=role_id,
-            details={"code": instance.code},
+            details={
+                "code": instance.code,
+                "utilisateurs_affectes": list(
+                    instance.utilisateurs.filter(is_active=True).values_list(
+                        "pk", flat=True
+                    )
+                ),
+            },
         )
         instance.delete()
 
@@ -681,6 +693,12 @@ class PermissionViewSet(ModelViewSet):
 
     @transaction.atomic
     def perform_update(self, serializer):
+        utilisateurs_affectes = list(
+            Utilisateur.objects.filter(
+                is_active=True,
+                roles__permissions=serializer.instance,
+            ).values_list("pk", flat=True).distinct()
+        )
         permission = serializer.save()
         journaliser(
             self.request,
@@ -688,19 +706,31 @@ class PermissionViewSet(ModelViewSet):
             utilisateur=self.request.user,
             entite="Permission",
             id_cible=permission.pk,
-            details={"champs": list(serializer.validated_data)},
+            details={
+                "champs": list(serializer.validated_data),
+                "utilisateurs_affectes": utilisateurs_affectes,
+            },
         )
 
     @transaction.atomic
     def perform_destroy(self, instance):
         permission_id = instance.pk
+        utilisateurs_affectes = list(
+            Utilisateur.objects.filter(
+                is_active=True,
+                roles__permissions=instance,
+            ).values_list("pk", flat=True).distinct()
+        )
         journaliser(
             self.request,
             JournalAudit.Action.SUPPRESSION,
             utilisateur=self.request.user,
             entite="Permission",
             id_cible=permission_id,
-            details={"code": instance.code},
+            details={
+                "code": instance.code,
+                "utilisateurs_affectes": utilisateurs_affectes,
+            },
         )
         instance.delete()
 

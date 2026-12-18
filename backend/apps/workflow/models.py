@@ -1,5 +1,7 @@
 import uuid
 
+import uuid
+
 from django.conf import settings
 from django.core.exceptions import PermissionDenied
 from django.db import models
@@ -28,10 +30,18 @@ class DemandeDuplicata(models.Model):
         EN_VERIFICATION = "en_verification", "En vérification"
         PAIEMENT_EN_ATTENTE = "paiement_en_attente", "Paiement en attente"
         EN_VALIDATION = "en_validation", "En validation"
+        COMPLEMENT_REQUIS = "complement_requis", "Complément requis"
         ACCEPTEE = "acceptee", "Acceptée"
         REJETEE = "rejetee", "Rejetée"
         LIVREE = "livree", "Livrée"
         ANNULEE = "annulee", "Annulée"
+
+    class VerificationArchive(models.TextChoices):
+        TROUVEE = "trouvee", "Document retrouvé"
+        INTROUVABLE = "introuvable", "Document introuvable"
+        ARCHIVE_NON_VALIDEE = "archive_non_validee", "Archive non validée"
+        AMBIGUE = "ambigue", "Plusieurs documents correspondent"
+        ERREUR = "erreur", "Vérification indisponible"
 
     numero_demande = models.CharField(
         max_length=30, unique=True, default=generer_numero_demande, editable=False
@@ -55,6 +65,10 @@ class DemandeDuplicata(models.Model):
         related_name="demandes",
         help_text="Original retrouvé dans les archives.",
     )
+    verification_archive = models.CharField(
+        max_length=24, choices=VerificationArchive.choices, blank=True
+    )
+    date_verification_archive = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         ordering = ["-id"]
@@ -65,8 +79,8 @@ class DemandeDuplicata(models.Model):
         return f"{self.numero_demande} ({self.get_statut_display()})"
 
     def soumettre(self):
-        if self.statut != self.Statut.BROUILLON:
-            raise ValueError("Seul un brouillon peut être soumis.")
+        if self.statut not in (self.Statut.BROUILLON, self.Statut.COMPLEMENT_REQUIS):
+            raise ValueError("Seul un brouillon ou une demande en attente de complément peut être soumis.")
         self.statut = self.Statut.SOUMISE
         self.date_depot = timezone.now()
         self.save(update_fields=["statut", "date_depot"])
@@ -113,6 +127,7 @@ class EtapeWorkflow(models.Model):
     demande = models.ForeignKey(
         DemandeDuplicata, on_delete=models.CASCADE, related_name="etapes"
     )
+    # l'Attribut Ordre est definie l'ordre de traitement de cette demande.
     ordre = models.PositiveSmallIntegerField()
     role_requis = models.CharField(
         max_length=20, choices=Utilisateur.TypeUtilisateur.choices
@@ -176,11 +191,14 @@ class Paiement(models.Model):
         ESPECES = "especes", "Espèces"
         VIREMENT = "virement", "Virement"
         MOBILE_MONEY = "mobile_money", "Mobile money"
+        BANKILY = "bankily", "Bankily (En ligne)"
 
     class Statut(models.TextChoices):
         EN_ATTENTE = "en_attente", "En attente"
         VALIDE = "valide", "Validé"
         REFUSE = "refuse", "Refusé"
+        ANNULE = "annule", "Annulé"
+        EXPIRE = "expire", "Expiré"
 
     demande = models.OneToOneField(
         DemandeDuplicata, on_delete=models.CASCADE, related_name="paiement"
@@ -188,16 +206,24 @@ class Paiement(models.Model):
     montant = models.DecimalField(max_digits=10, decimal_places=2)
     mode = models.CharField(max_length=15, choices=Mode.choices)
     statut = models.CharField(
-        max_length=10, choices=Statut.choices, default=Statut.EN_ATTENTE
+        max_length=15, choices=Statut.choices, default=Statut.EN_ATTENTE, db_index=True
     )
     numero_recu = models.CharField(max_length=50, blank=True)
+    reference_externe = models.CharField(max_length=100, unique=True, null=True, blank=True)
+    telephone_payeur = models.CharField(max_length=20, blank=True)
+    idempotency_key = models.UUIDField(default=uuid.uuid4, editable=False, db_index=True)
+    reponse_fournisseur = models.JSONField(default=dict, blank=True)
+    date_creation = models.DateTimeField(default=timezone.now)
+    date_mise_a_jour = models.DateTimeField(auto_now=True)
 
     def __str__(self):
         return f"{self.demande.numero_demande} - {self.montant} MRU"
 
     def verifier(self):
-        """Un paiement est valide s'il est confirmé et possède un numéro de reçu."""
-        return self.statut == self.Statut.VALIDE and bool(self.numero_recu)
+        """Un paiement est valide s'il est confirmé et possède une référence."""
+        return self.statut == self.Statut.VALIDE and bool(
+            self.numero_recu or self.reference_externe
+        )
 
 
 class DocumentGenere(models.Model):

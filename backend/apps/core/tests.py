@@ -1,7 +1,18 @@
+import tempfile
+import uuid
+
+from django.test import override_settings
 from django.urls import reverse
 from rest_framework.test import APITestCase
 
-from apps.accounts.models import AncienEtudiant, Permission, Role, Utilisateur
+from apps.accounts.models import (
+    AncienEtudiant,
+    JournalAudit,
+    Permission,
+    Role,
+    Utilisateur,
+)
+from apps.documents.models import Document, TypeDocument
 from apps.workflow.models import DemandeDuplicata
 
 from .models import Notification, Sauvegarde
@@ -9,6 +20,13 @@ from .models import Notification, Sauvegarde
 
 class CoreAPITests(APITestCase):
     def setUp(self):
+        self.dossier_sauvegardes = tempfile.TemporaryDirectory()
+        self.addCleanup(self.dossier_sauvegardes.cleanup)
+        parametres_sauvegardes = override_settings(
+            BACKUP_ROOT=self.dossier_sauvegardes.name
+        )
+        parametres_sauvegardes.enable()
+        self.addCleanup(parametres_sauvegardes.disable)
         self.user = Utilisateur.objects.create_user(
             username="core-admin",
             email="core-admin@example.org",
@@ -70,17 +88,42 @@ class CoreAPITests(APITestCase):
         self.assertEqual(response.data["statut"], "terminee")
         self.assertTrue(response.data["verifiee"])
         self.assertTrue(response.data["telechargeable"])
+        self.assertTrue(
+            JournalAudit.objects.filter(
+                utilisateur=self.user,
+                action=JournalAudit.Action.CREATION,
+                entite_cible="Sauvegarde",
+                id_cible=sauvegarde_id,
+            ).exists()
+        )
 
         restore = self.client.post(
             reverse("sauvegarde-restaurer", args=[sauvegarde_id]), {}, format="json"
         )
         self.assertEqual(restore.status_code, 200)
         self.assertTrue(restore.data["bdd_restauree"])
+        self.assertTrue(
+            JournalAudit.objects.filter(
+                utilisateur=self.user,
+                action=JournalAudit.Action.VALIDATION,
+                entite_cible="Sauvegarde",
+                id_cible=sauvegarde_id,
+                details__evenement="restauration_sauvegarde",
+            ).exists()
+        )
 
         dl = self.client.get(reverse("sauvegarde-telecharger", args=[sauvegarde_id]))
         self.assertEqual(dl.status_code, 200)
         contenu = b"".join(dl.streaming_content)
         self.assertGreater(len(contenu), 0)
+        self.assertTrue(
+            JournalAudit.objects.filter(
+                utilisateur=self.user,
+                action=JournalAudit.Action.TELECHARGEMENT,
+                entite_cible="Sauvegarde",
+                id_cible=sauvegarde_id,
+            ).exists()
+        )
 
     def test_supervision_et_parametres_systeme_requierent_permissions(self):
         self.client.force_authenticate(self.user)
@@ -101,12 +144,50 @@ class CoreAPITests(APITestCase):
 
         cfg = self.client.patch(
             reverse("parametres-systeme"),
-            {"nom_plateforme": "GED TEST", "retention_sauvegardes_jours": 45},
+            {
+                "nom_plateforme": "GED TEST",
+                "retention_sauvegardes_jours": 45,
+                "mode_maintenance": True,
+            },
             format="json",
         )
         self.assertEqual(cfg.status_code, 200)
         self.assertEqual(cfg.data["nom_plateforme"], "GED TEST")
         self.assertEqual(cfg.data["retention_sauvegardes_jours"], 45)
+        self.assertTrue(cfg.data["mode_maintenance"])
+        self.assertTrue(
+            JournalAudit.objects.filter(
+                utilisateur=self.user,
+                action=JournalAudit.Action.MODIFICATION,
+                entite_cible="ConfigurationSysteme",
+                details__champs__contains=["mode_maintenance"],
+            ).exists()
+        )
+
+    def test_role_administrateur_accede_aux_trois_sections_systeme(self):
+        administrateur = Utilisateur.objects.create_user(
+            username="administrateur-systeme",
+            email="administrateur-systeme@example.org",
+            password="TestPassword123!",
+            type_utilisateur=Utilisateur.TypeUtilisateur.ADMINISTRATEUR,
+        )
+        administrateur.roles.add(Role.objects.get(code="administrateur"))
+        self.client.force_authenticate(administrateur)
+
+        self.assertEqual(self.client.get(reverse("supervision")).status_code, 200)
+        self.assertEqual(
+            self.client.get(reverse("sauvegarde-list")).status_code, 200
+        )
+        self.assertEqual(
+            self.client.get(reverse("parametres-systeme")).status_code, 200
+        )
+
+        self.client.force_authenticate(self.autre)
+        self.assertEqual(self.client.get(reverse("supervision")).status_code, 403)
+        self.assertEqual(self.client.get(reverse("sauvegarde-list")).status_code, 403)
+        self.assertEqual(
+            self.client.get(reverse("parametres-systeme")).status_code, 403
+        )
 
     def test_tableau_bord_refuse_sans_permission(self):
         self.client.force_authenticate(self.user)
@@ -190,3 +271,175 @@ class CoreAPITests(APITestCase):
         self.assertEqual(response.status_code, 200)
         routes = {action["route"] for action in response.data["actions"]}
         self.assertNotIn("/roles", routes)
+
+    def test_preferences_son_notification_persistees(self):
+        self.client.force_authenticate(self.user)
+        url = reverse("notification-preferences")
+
+        initial = self.client.get(url)
+        self.assertEqual(initial.status_code, 200)
+        self.assertFalse(initial.data["son_actif"])
+
+        maj = self.client.patch(url, {"son_actif": True}, format="json")
+        self.assertEqual(maj.status_code, 200)
+        self.assertTrue(maj.data["son_actif"])
+
+        relu = self.client.get(url)
+        self.assertEqual(relu.status_code, 200)
+        self.assertTrue(relu.data["son_actif"])
+
+    def test_statuts_envoye_recu_lu_et_accuse_multi_destinataires(self):
+        dest2 = Utilisateur.objects.create_user(
+            username="dest2-notif",
+            email="dest2-notif@example.org",
+            password="TestPassword123!",
+        )
+        groupe_id = uuid.uuid4()
+        n1 = Notification.objects.create(
+            destinataire=self.autre,
+            expediteur=self.user,
+            groupe_id=groupe_id,
+            sujet="Note de service",
+            message="Merci de consulter le document.",
+            type_evenement=Notification.TypeEvenement.MESSAGE,
+        )
+        n2 = Notification.objects.create(
+            destinataire=dest2,
+            expediteur=self.user,
+            groupe_id=groupe_id,
+            sujet="Note de service",
+            message="Merci de consulter le document.",
+            type_evenement=Notification.TypeEvenement.MESSAGE,
+        )
+
+        # 1. Avant livraison : statut = envoye pour les deux destinataires
+        self.client.force_authenticate(self.user)
+        envoyees = self.client.get(reverse("notification-envoyees"))
+        self.assertEqual(envoyees.status_code, 200)
+        statuts = {item["destinataire_username"]: item["statut"] for item in envoyees.data["results"]}
+        self.assertEqual(statuts, {"autre-core-user": "envoye", "dest2-notif": "envoye"})
+
+        # 2. Livraison chez le premier destinataire : passe à recu (non lu)
+        self.client.force_authenticate(self.autre)
+        recues = self.client.get(reverse("notification-list"))
+        self.assertEqual(recues.status_code, 200)
+        self.assertEqual(recues.data["results"][0]["statut"], "recu")
+        self.assertFalse(recues.data["results"][0]["lue"])
+
+        # 3. Lecture explicite par le premier destinataire : passe à lu + accusé pour l'expéditeur
+        lecture = self.client.post(reverse("notification-lire", args=[n1.pk]), {}, format="json")
+        self.assertEqual(lecture.status_code, 200)
+        self.assertEqual(lecture.data["statut"], "lu")
+        self.assertTrue(lecture.data["lue"])
+
+        self.client.force_authenticate(self.user)
+        envoyees_apres = self.client.get(reverse("notification-envoyees"))
+        statuts_apres = {
+            item["destinataire_username"]: item["statut"]
+            for item in envoyees_apres.data["results"]
+        }
+        self.assertEqual(statuts_apres, {"autre-core-user": "lu", "dest2-notif": "envoye"})
+
+        accuses = Notification.objects.filter(
+            destinataire=self.user,
+            type_evenement=Notification.TypeEvenement.ACCUSE_LECTURE,
+            notification_origine=n1,
+        )
+        self.assertTrue(accuses.exists())
+        self.assertIn("autre-core-user", accuses.first().message)
+
+        n2.refresh_from_db()
+        self.assertFalse(n2.lue)
+        self.assertIsNone(n2.date_reception)
+
+    def test_action_auditee_notifie_administrateur_apres_commit(self):
+        administrateur = Utilisateur.objects.create_user(
+            username="notification-admin",
+            email="notification-admin@example.org",
+            password="TestPassword123!",
+        )
+        administrateur.roles.add(Role.objects.get(code="administrateur"))
+
+        with self.captureOnCommitCallbacks(execute=True):
+            JournalAudit.objects.create(
+                utilisateur=self.user,
+                action=JournalAudit.Action.CREATION,
+                entite_cible="EntiteTest",
+                id_cible=10,
+                details={"evenement": "creation_test"},
+            )
+
+        self.assertTrue(
+            Notification.objects.filter(
+                destinataire=administrateur,
+                sujet="Activité système : EntiteTest #10",
+            ).exists()
+        )
+        self.assertFalse(Notification.objects.filter(destinataire=self.user).exists())
+
+    def test_transmission_document_notifie_controleur_ayant_la_permission(self):
+        controleur = Utilisateur.objects.create_user(
+            username="notification-controleur",
+            email="notification-controleur@example.org",
+            password="TestPassword123!",
+        )
+        role_controleur, _ = Role.objects.get_or_create(
+            code="controleur",
+            defaults={"libelle": "Contrôleur qualité"},
+        )
+        permission, _ = Permission.objects.get_or_create(
+            code="document.valider",
+            defaults={"ressource": "document", "action": "valider"},
+        )
+        role_controleur.permissions.add(permission)
+        controleur.roles.add(role_controleur)
+        type_document = TypeDocument.objects.create(
+            code="NOTIFICATION_TEST",
+            libelle="Document test notification",
+        )
+        document = Document.objects.create(
+            reference="NOTIF-TEST-1",
+            titre="Document transmis",
+            type_document=type_document,
+            statut=Document.Statut.EN_CONTROLE,
+            cree_par=self.autre,
+        )
+
+        with self.captureOnCommitCallbacks(execute=True):
+            JournalAudit.objects.create(
+                utilisateur=self.user,
+                action=JournalAudit.Action.MODIFICATION,
+                entite_cible="Document",
+                id_cible=document.pk,
+                details={"nouveau_statut": Document.Statut.EN_CONTROLE},
+            )
+
+        notification = Notification.objects.get(
+            destinataire=controleur,
+            sujet=f"Document à contrôler : {document.reference}",
+        )
+        self.assertEqual(notification.expediteur, self.user)
+        self.assertFalse(Notification.objects.filter(destinataire=self.autre).exists())
+
+    def test_changement_des_permissions_d_un_role_notifie_ses_membres(self):
+        membre = self.autre
+        role, _ = Role.objects.get_or_create(
+            code="role-notification-test",
+            defaults={"libelle": "Rôle notification"},
+        )
+        membre.roles.add(role)
+
+        with self.captureOnCommitCallbacks(execute=True):
+            JournalAudit.objects.create(
+                utilisateur=self.user,
+                action=JournalAudit.Action.MODIFICATION,
+                entite_cible="Role",
+                id_cible=role.pk,
+                details={"champs": ["permissions"]},
+            )
+
+        notification = Notification.objects.get(
+            destinataire=membre,
+            sujet=f"Permissions du rôle « {role.libelle} » modifiées",
+        )
+        self.assertEqual(notification.expediteur, self.user)

@@ -33,6 +33,16 @@ class Role(models.Model):
         return self.libelle
 
 
+class RoleMigrationSnapshot(models.Model):
+    operation = models.CharField(max_length=100, unique=True)
+    payload = models.JSONField(default=dict)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "instantané de migration des rôles"
+        verbose_name_plural = "instantanés de migration des rôles"
+
+
 class Utilisateur(AbstractUser):
     """Compte de connexion de toute personne (personnel, ancien étudiant, externe)."""
 
@@ -77,6 +87,13 @@ class Utilisateur(AbstractUser):
 
     def a_permission(self, code):
         """Vrai si l'un des rôles de l'utilisateur accorde la permission."""
+        if (
+            self.type_utilisateur == self.TypeUtilisateur.ADMINISTRATEUR
+            or self.a_role("administrateur")
+        ):
+            return Permission.objects.filter(
+                code=code, roles__code="administrateur"
+            ).exists()
         if self.is_superuser:
             return True
         return Permission.objects.filter(
@@ -87,15 +104,15 @@ class Utilisateur(AbstractUser):
         """Vérifie un droit métier et ses restrictions de rôle sur document/dossier."""
         if not self.is_authenticated or not self.is_active:
             return False
+        if not self.a_permission(permission_code):
+            return False
+        if self.is_superuser or self.a_role("administrateur"):
+            return True
         if self.type_utilisateur in {
             self.TypeUtilisateur.ANCIEN_ETUDIANT,
             self.TypeUtilisateur.EXTERNE,
         }:
             return False
-        if not self.a_permission(permission_code):
-            return False
-        if self.is_superuser:
-            return True
 
         role_ids = set(self.roles.values_list("id", flat=True))
         type_roles = set(

@@ -6,8 +6,10 @@ from pathlib import Path
 import django
 from django.conf import settings
 from django.db import connection
+from django.db import transaction
 from django.db.models import Q
 from django.http import FileResponse
+from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from drf_spectacular.utils import OpenApiResponse, extend_schema
 from rest_framework import mixins, status, viewsets
@@ -32,10 +34,16 @@ from .backup import (
     dossier_sauvegardes,
     restaurer_sauvegarde,
 )
-from .models import ConfigurationSysteme, Notification, Sauvegarde
+from .models import (
+    ConfigurationSysteme,
+    Notification,
+    PreferenceNotification,
+    Sauvegarde,
+)
 from .serializers import (
     ConfigurationSystemeSerializer,
     NotificationSerializer,
+    PreferenceNotificationSerializer,
     SauvegardeSerializer,
 )
 
@@ -169,28 +177,146 @@ class NotificationViewSet(
     serializer_class = NotificationSerializer
     permission_classes = [IsAuthenticated]
 
+    def get_serializer_class(self):
+        if self.action == "preferences":
+            return PreferenceNotificationSerializer
+        return NotificationSerializer
+
     def get_queryset(self):
         if getattr(self, "swagger_fake_view", False):
             return Notification.objects.none()
         return Notification.objects.filter(
             destinataire=self.request.user
+        ).select_related(
+            "destinataire",
+            "expediteur",
+            "notification_origine",
         ).order_by("-id")
 
+    @extend_schema(
+        responses={
+            200: NotificationSerializer(many=True),
+            401: OpenApiResponse(description="Authentification requise."),
+        }
+    )
+    def list(self, request, *args, **kwargs):
+        queryset = self.filter_queryset(self.get_queryset())
+        page = self.paginate_queryset(queryset)
+        notifications = list(page if page is not None else queryset)
+        maintenant = timezone.now()
+        ids_a_accuser = {
+            notification.pk
+            for notification in notifications
+            if notification.date_reception is None
+        }
+        if ids_a_accuser:
+            Notification.objects.filter(
+                pk__in=ids_a_accuser,
+                destinataire=request.user,
+                date_reception__isnull=True,
+            ).update(date_reception=maintenant)
+            for notification in notifications:
+                if notification.pk in ids_a_accuser:
+                    notification.date_reception = maintenant
+
+        donnees = self.get_serializer(notifications, many=True).data
+        if page is not None:
+            return self.get_paginated_response(donnees)
+        return Response(donnees)
+
     @action(detail=True, methods=["post"], url_path="lire")
+    @extend_schema(
+        request=None,
+        responses={
+            200: NotificationSerializer,
+            404: OpenApiResponse(description="Notification introuvable."),
+        },
+    )
+    @transaction.atomic
     def lire(self, request, pk=None):
-        notification = self.get_object()
+        notification = get_object_or_404(
+            self.get_queryset().select_for_update(of=("self",)), pk=pk
+        )
         if not notification.lue:
             notification.marquer_lue()
         return Response(self.get_serializer(notification).data)
 
     @action(detail=False, methods=["post"], url_path="lire-toutes")
+    @extend_schema(
+        request=None,
+        responses={
+            204: OpenApiResponse(description="Notifications marquées comme lues."),
+        },
+    )
+    @transaction.atomic
     def lire_toutes(self, request):
-        self.get_queryset().filter(lue=False).update(lue=True)
+        notifications = (
+            self.get_queryset().select_for_update(of=("self",)).filter(lue=False)
+        )
+        for notification in notifications:
+            notification.marquer_lue()
         return Response(status=status.HTTP_204_NO_CONTENT)
 
     @action(detail=False, methods=["get"], url_path="non-lues")
+    @extend_schema(
+        responses={
+            200: OpenApiResponse(
+                description="Nombre de notifications non lues.",
+                response={"type": "object", "properties": {"count": {"type": "integer"}}},
+            )
+        }
+    )
     def non_lues(self, request):
         return Response({"count": self.get_queryset().filter(lue=False).count()})
+
+    @action(detail=False, methods=["get"], url_path="envoyees")
+    @extend_schema(
+        responses={
+            200: NotificationSerializer(many=True),
+            401: OpenApiResponse(description="Authentification requise."),
+        }
+    )
+    def envoyees(self, request):
+        queryset = Notification.objects.filter(
+            expediteur=request.user,
+            type_evenement=Notification.TypeEvenement.MESSAGE,
+        ).select_related("destinataire").order_by("-id")
+        page = self.paginate_queryset(queryset)
+        serializer = self.get_serializer(
+            page if page is not None else queryset,
+            many=True,
+        )
+        if page is not None:
+            return self.get_paginated_response(serializer.data)
+        return Response(serializer.data)
+
+    @action(detail=False, methods=["get", "patch"], url_path="preferences")
+    @extend_schema(
+        methods=["GET"],
+        request=None,
+        responses={200: PreferenceNotificationSerializer},
+    )
+    @extend_schema(
+        methods=["PATCH"],
+        request=PreferenceNotificationSerializer,
+        responses={
+            200: PreferenceNotificationSerializer,
+            400: OpenApiResponse(description="Préférence invalide."),
+        },
+    )
+    def preferences(self, request):
+        preference, _ = PreferenceNotification.objects.get_or_create(
+            utilisateur=request.user
+        )
+        if request.method == "PATCH":
+            serializer = self.get_serializer(
+                preference, data=request.data, partial=True
+            )
+            serializer.is_valid(raise_exception=True)
+            serializer.save()
+        else:
+            serializer = self.get_serializer(preference)
+        return Response(serializer.data)
 
 
 class SauvegardeViewSet(
@@ -240,6 +366,14 @@ class SauvegardeViewSet(
                 {"detail": "Archive introuvable sur le disque."},
                 status=status.HTTP_404_NOT_FOUND,
             )
+        journaliser(
+            request,
+            JournalAudit.Action.TELECHARGEMENT,
+            utilisateur=request.user,
+            entite="Sauvegarde",
+            id_cible=sauvegarde.pk,
+            details={"fichier": chemin.name},
+        )
         return FileResponse(
             chemin.open("rb"),
             as_attachment=True,

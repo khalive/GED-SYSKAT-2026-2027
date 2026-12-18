@@ -121,6 +121,7 @@ class Document(models.Model):
         EN_INDEXATION = "en_indexation", "En indexation"
         EN_CONTROLE = "en_controle", "En contrôle"
         VALIDE = "valide", "Validé"
+        REJETE = "rejete", "Rejeté"
         ARCHIVE = "archive", "Archivé"
         A_ELIMINER = "a_eliminer", "À éliminer"
         ELIMINE = "elimine", "Éliminé"

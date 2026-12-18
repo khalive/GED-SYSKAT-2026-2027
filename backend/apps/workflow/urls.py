@@ -3,6 +3,7 @@ from rest_framework.routers import DefaultRouter
 
 from .views import (
     DemandeDuplicataViewSet,
+    DemandePaiementAPIView,
     DocumentGenereViewSet,
     EtapeWorkflowViewSet,
     PaiementViewSet,
@@ -16,4 +17,7 @@ router.register("paiements", PaiementViewSet, basename="paiement")
 router.register("etapes-workflow", EtapeWorkflowViewSet, basename="etape-workflow")
 router.register("documents-generes", DocumentGenereViewSet, basename="document-genere")
 
-urlpatterns = [path("", include(router.urls))]
+urlpatterns = [
+    path("demandes/<int:pk>/paiement/", DemandePaiementAPIView.as_view(), name="demande-paiement"),
+    path("", include(router.urls)),
+]

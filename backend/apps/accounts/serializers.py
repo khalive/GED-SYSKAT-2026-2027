@@ -27,11 +27,12 @@ ROLE_SYSTEME_CODES = {
     "financier",
     "ancien_etudiant",
     "externe",
-    "super_administrateur",
     "agent_rh",
     "enseignant",
     "visiteur_lecture_seule",
 }
+
+ROLE_CODES_RETIRES = {"super_administrateur"}
 
 
 def valider_separation_taches(codes):
@@ -60,6 +61,11 @@ def valider_separation_taches(codes):
             "lots.creer",
             {"lots.controle", "lots.valider", "lots.rejeter"},
             "La numérisation et le contrôle qualité doivent rester séparés.",
+        ),
+        (
+            "document.valider",
+            {"documents.classer"},
+            "La validation qualité et le classement/archivage doivent rester séparés.",
         ),
         (
             "documents.importer",
@@ -129,6 +135,10 @@ class RoleGestionSerializer(serializers.ModelSerializer):
         read_only_fields = ("id",)
 
     def validate_code(self, value):
+        if value in ROLE_CODES_RETIRES:
+            raise serializers.ValidationError(
+                "Ce code de rôle est réservé et ne peut pas être utilisé."
+            )
         if self.instance and self.instance.code in ROLE_SYSTEME_CODES:
             if value != self.instance.code:
                 raise serializers.ValidationError(
@@ -137,16 +147,39 @@ class RoleGestionSerializer(serializers.ModelSerializer):
         return value
 
     def validate(self, attrs):
+        if self.instance and self.instance.code in ROLE_CODES_RETIRES:
+            raise serializers.ValidationError(
+                {
+                    "code": [
+                        "Ce rôle historique doit être migré avant toute modification."
+                    ]
+                }
+            )
+        if (
+            self.instance is not None
+            and self.instance.code == "administrateur"
+            and "permissions" in attrs
+        ):
+            raise serializers.ValidationError(
+                {
+                    "permission_ids": [
+                        "Les permissions du rôle Administrateur sont limitées à ses responsabilités."
+                    ]
+                }
+            )
         permissions = attrs.get(
             "permissions",
             self.instance.permissions.all() if self.instance is not None else [],
         )
         permission_codes = {permission.code for permission in permissions}
-        valider_separation_taches(permission_codes)
+        if self.instance is None or self.instance.code != "administrateur":
+            valider_separation_taches(permission_codes)
         if self.instance is not None:
             for utilisateur in self.instance.utilisateurs.prefetch_related(
                 "roles__permissions"
             ):
+                if utilisateur.roles.filter(code="administrateur").exists():
+                    continue
                 autres_codes = set(
                     Permission.objects.filter(roles__utilisateurs=utilisateur)
                     .exclude(roles=self.instance)
@@ -280,7 +313,14 @@ class UtilisateurSerializer(serializers.ModelSerializer):
 
     @extend_schema_field(serializers.ListField(child=serializers.CharField()))
     def get_permissions(self, obj):
-        if obj.is_superuser:
+        if (
+            obj.type_utilisateur == Utilisateur.TypeUtilisateur.ADMINISTRATEUR
+            or obj.a_role("administrateur")
+        ):
+            codes = Permission.objects.filter(
+                roles__code="administrateur"
+            ).values_list("code", flat=True)
+        elif obj.is_superuser:
             codes = Permission.objects.values_list("code", flat=True)
         else:
             codes = Permission.objects.filter(roles__utilisateurs=obj).values_list(
@@ -441,10 +481,11 @@ class GestionUtilisateurSerializer(serializers.ModelSerializer):
         codes = set(
             Permission.objects.filter(roles__in=roles).values_list("code", flat=True)
         )
-        try:
-            valider_separation_taches(codes)
-        except serializers.ValidationError as exc:
-            raise serializers.ValidationError({"role_ids": exc.detail})
+        if not any(role.code == "administrateur" for role in roles):
+            try:
+                valider_separation_taches(codes)
+            except serializers.ValidationError as exc:
+                raise serializers.ValidationError({"role_ids": exc.detail})
         return attrs
 
     def create(self, validated_data):

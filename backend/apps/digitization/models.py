@@ -11,6 +11,7 @@ class LotNumerisation(models.Model):
         EN_COURS = "en_cours", "En cours"
         EN_CONTROLE = "en_controle", "En contrôle"
         VALIDE = "valide", "Validé"
+        A_REPRENDRE = "a_reprendre", "À reprendre"
         REJETE = "rejete", "Rejeté"
 
     numero_lot = models.CharField("numéro de lot", max_length=30, unique=True)
@@ -65,6 +66,8 @@ class ControleQualite(models.Model):
     taux_conformite = models.FloatField(
         help_text="Pourcentage de documents conformes dans l'échantillon (0 à 100)."
     )
+    taille_echantillon = models.PositiveIntegerField(default=0)
+    documents_conformes = models.PositiveIntegerField(default=0)
     decision = models.CharField(max_length=15, choices=Decision.choices)
     commentaire = models.TextField(blank=True)
 
@@ -101,6 +104,10 @@ class TacheOCR(models.Model):
         max_length=12, choices=Statut.choices, default=Statut.EN_ATTENTE, db_index=True
     )
     confiance = models.FloatField(null=True, blank=True)
+    progression = models.PositiveSmallIntegerField(default=0)
+    pages_total = models.PositiveIntegerField(default=0)
+    pages_traitees = models.PositiveIntegerField(default=0)
+    texte_extrait = models.TextField(blank=True)
     debut = models.DateTimeField(null=True, blank=True)
     fin = models.DateTimeField(null=True, blank=True)
     erreur = models.TextField(blank=True)
@@ -113,17 +120,55 @@ class TacheOCR(models.Model):
     def __str__(self):
         return f"OCR {self.document.reference} ({self.get_statut_display()})"
 
-    def lancer(self):
+    def lancer(self, pages_total):
         self.statut = self.Statut.EN_COURS
         self.debut = timezone.now()
+        self.progression = 0
+        self.pages_total = pages_total
+        self.pages_traitees = 0
+        self.texte_extrait = ""
         self.erreur = ""
-        self.save(update_fields=["statut", "debut", "erreur"])
+        self.save(
+            update_fields=[
+                "statut",
+                "debut",
+                "progression",
+                "pages_total",
+                "pages_traitees",
+                "texte_extrait",
+                "erreur",
+            ]
+        )
 
-    def terminer(self, confiance):
+    def mettre_a_jour_progression(self, pages_traitees, texte_extrait):
+        self.pages_traitees = pages_traitees
+        self.progression = round(pages_traitees / self.pages_total * 100)
+        self.texte_extrait = texte_extrait
+        self.save(
+            update_fields=[
+                "pages_traitees",
+                "progression",
+                "texte_extrait",
+            ]
+        )
+
+    def terminer(self, confiance, texte_extrait):
         self.statut = self.Statut.TERMINEE
         self.confiance = confiance
+        self.progression = 100
+        self.pages_traitees = self.pages_total
+        self.texte_extrait = texte_extrait
         self.fin = timezone.now()
-        self.save(update_fields=["statut", "confiance", "fin"])
+        self.save(
+            update_fields=[
+                "statut",
+                "confiance",
+                "progression",
+                "pages_traitees",
+                "texte_extrait",
+                "fin",
+            ]
+        )
 
     def echouer(self, message):
         self.statut = self.Statut.ECHEC
@@ -133,4 +178,24 @@ class TacheOCR(models.Model):
 
     def relancer(self):
         self.statut = self.Statut.EN_ATTENTE
-        self.save(update_fields=["statut"])
+        self.progression = 0
+        self.pages_total = 0
+        self.pages_traitees = 0
+        self.confiance = None
+        self.debut = None
+        self.fin = None
+        self.texte_extrait = ""
+        self.erreur = ""
+        self.save(
+            update_fields=[
+                "statut",
+                "progression",
+                "pages_total",
+                "pages_traitees",
+                "confiance",
+                "debut",
+                "fin",
+                "texte_extrait",
+                "erreur",
+            ]
+        )

@@ -23,6 +23,7 @@ from .models import (
     Role,
     Utilisateur,
 )
+from .serializers import ROLE_CODES_RETIRES
 from apps.conservation.models import BordereauElimination, LigneBordereau
 from apps.documents.models import Document, Dossier, TypeDocument
 from apps.workflow.models import DemandeDuplicata, DocumentGenere
@@ -492,6 +493,7 @@ class UtilisateurManagementAPITests(APITestCase):
             password=MDP,
             is_staff=True,
         )
+        self.admin.roles.add(Role.objects.get(code="administrateur"))
         self.user = Utilisateur.objects.create_user(
             username="lecteur",
             email="lecteur@example.org",
@@ -516,6 +518,106 @@ class UtilisateurManagementAPITests(APITestCase):
 
         self.authentifier(self.user)
         self.assertEqual(self.client.get(reverse("utilisateur-list")).status_code, 403)
+
+        staff_sans_role = Utilisateur.objects.create_user(
+            username="staff-sans-role",
+            email="staff-sans-role@example.org",
+            password=MDP,
+            is_staff=True,
+        )
+        self.authentifier(staff_sans_role)
+        self.assertEqual(self.client.get(reverse("utilisateur-list")).status_code, 403)
+
+    def test_role_administrateur_est_limite_a_la_gestion_et_aux_droits_de_lecture(self):
+        from apps.documents.services import (
+            documents_visibles,
+            types_visibles,
+        )
+
+        role = Role.objects.get(code="administrateur")
+        permissions_role = set(role.permissions.values_list("code", flat=True))
+
+        self.assertIn("roles.gerer", permissions_role)
+        self.assertIn("document.consulter", permissions_role)
+        for code in (
+            "demandes.valider",
+            "documents.classer",
+            "paiements.verifier",
+            "lots.creer",
+            "dossier.gerer",
+            "conservation.gerer",
+            "emplacements.gerer",
+        ):
+            self.assertNotIn(code, permissions_role)
+            self.assertFalse(self.admin.a_permission(code))
+
+        self.authentifier(self.admin)
+        profile = self.client.get(reverse("auth-me"))
+        self.assertEqual(profile.status_code, 200)
+        self.assertSetEqual(
+            set(profile.data["permissions"]),
+            permissions_role,
+        )
+        type_document = TypeDocument.objects.create(
+            code="ADMIN-GLOBAL",
+            libelle="Document réservé à un rôle",
+            confidentiel=True,
+        )
+        type_document.roles_autorises.add(self.role)
+        dossier = Dossier.objects.create(
+            cote="ADMIN-GLOBAL",
+            intitule="Dossier restreint",
+            classification="confidentiel",
+        )
+        dossier.roles_autorises.add(self.role)
+        document = Document.objects.create(
+            reference="ADMIN-GLOBAL-1",
+            titre="Document restreint",
+            type_document=type_document,
+            dossier=dossier,
+            classification="confidentiel",
+            cree_par=self.user,
+        )
+        self.assertIn(type_document.pk, {item.pk for item in types_visibles(self.admin)})
+        self.assertFalse(self.admin.a_permission("dossier.consulter"))
+        self.assertTrue(documents_visibles(self.admin).filter(pk=document.pk).exists())
+        self.assertTrue(
+            self.admin.a_acces_document(document, "document.consulter")
+        )
+        response = self.client.patch(
+            reverse("role-detail", args=[role.pk]),
+            {"libelle": role.libelle},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 200)
+        retrait_permissions = self.client.patch(
+            reverse("role-detail", args=[role.pk]),
+            {"permission_ids": []},
+            format="json",
+        )
+        self.assertEqual(retrait_permissions.status_code, 400)
+
+    def test_admin_attribue_un_role_et_le_profil_reflete_ses_permissions(self):
+        permission, _ = Permission.objects.get_or_create(
+            code="document.creer",
+            defaults={"ressource": "document", "action": "creer"},
+        )
+        role = Role.objects.create(code="role-acces-document", libelle="Création document")
+        role.permissions.add(permission)
+        self.authentifier(self.admin)
+
+        response = self.client.patch(
+            reverse("utilisateur-detail", args=[self.user.pk]),
+            {"role_ids": [role.pk]},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.user.refresh_from_db()
+        self.assertTrue(self.user.a_permission("document.creer"))
+        self.client.force_authenticate(self.user)
+        profile = self.client.get(reverse("auth-me"))
+        self.assertIn("document.creer", profile.data["permissions"])
 
     def test_admin_peut_rechercher_et_consulter_les_comptes(self):
         self.authentifier(self.admin)
@@ -618,6 +720,7 @@ class RolesPermissionsAPITests(APITestCase):
             password=MDP,
             is_staff=True,
         )
+        self.admin.roles.add(Role.objects.get(code="administrateur"))
         self.user = Utilisateur.objects.create_user(
             username="user-rbac",
             email="user-rbac@example.org",
@@ -646,6 +749,11 @@ class RolesPermissionsAPITests(APITestCase):
             format="json",
         )
         self.assertEqual(permission.status_code, 201)
+        self.assertFalse(
+            Role.objects.get(code="administrateur").permissions.filter(
+                pk=permission.data["id"]
+            ).exists()
+        )
 
         role = self.client.post(
             reverse("role-list"),
@@ -726,19 +834,39 @@ class RolesPermissionsAPITests(APITestCase):
 
     def test_roles_systeme_ne_peuvent_pas_etre_supprimes_ou_renommes(self):
         self.authentifier(self.admin)
-        role = Role.objects.get(code="auditeur")
-        self.assertEqual(
-            self.client.patch(
-                reverse("role-detail", args=[role.pk]),
-                {"code": "auditeur-modifie"},
-                format="json",
-            ).status_code,
-            400,
+        for code in ("auditeur", "administrateur"):
+            role = Role.objects.get(code=code)
+            self.assertEqual(
+                self.client.patch(
+                    reverse("role-detail", args=[role.pk]),
+                    {"code": f"{code}-modifie"},
+                    format="json",
+                ).status_code,
+                400,
+            )
+            self.assertEqual(
+                self.client.delete(reverse("role-detail", args=[role.pk])).status_code,
+                400,
+            )
+
+    def test_code_role_retire_ne_peut_pas_etre_recree_modifie_ou_supprime(self):
+        self.authentifier(self.admin)
+        code = next(iter(ROLE_CODES_RETIRES))
+        creation = self.client.post(
+            reverse("role-list"),
+            {"code": code, "libelle": "Rôle retiré"},
+            format="json",
         )
-        self.assertEqual(
-            self.client.delete(reverse("role-detail", args=[role.pk])).status_code,
-            400,
+        self.assertEqual(creation.status_code, 400)
+        self.assertIn("code", creation.data)
+
+        role = Role.objects.create(code=code, libelle="Rôle historique")
+        role_url = reverse("role-detail", args=[role.pk])
+        modification = self.client.patch(
+            role_url, {"libelle": "Autre libellé"}, format="json"
         )
+        self.assertEqual(modification.status_code, 400)
+        self.assertEqual(self.client.delete(role_url).status_code, 400)
 
 
 class AncienEtudiantAPITests(APITestCase):
@@ -850,6 +978,7 @@ class AncienEtudiantAPITests(APITestCase):
             password=MDP,
             is_staff=True,
         )
+        admin.roles.add(Role.objects.get(code="administrateur"))
         user = Utilisateur.objects.create_user(
             username="alumni-a-verifier",
             email="alumni-a-verifier@example.org",
@@ -983,6 +1112,8 @@ class RBACDocumentScopeTests(APITestCase):
             numero="RBAC-ELIM-001",
             etabli_par=archiviste,
         )
+        self.document.statut = Document.Statut.A_ELIMINER
+        self.document.save(update_fields=["statut"])
         LigneBordereau.objects.create(
             bordereau=bordereau,
             document=self.document,

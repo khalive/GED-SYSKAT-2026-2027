@@ -1,4 +1,5 @@
 import os
+import mimetypes
 from pathlib import Path
 
 from django.db import transaction
@@ -33,15 +34,17 @@ from .models import (
     TypeDocument,
     VersionDocument,
 )
-from .permissions import PermissionMetierRequise
+from .permissions import PermissionMetierRequise, RoleLot2Requis
 from .serializers import (
     ChampMetadonneeSerializer,
     ChangerStatutDocumentSerializer,
     DocumentListSerializer,
     DocumentSerializer,
+    DesarchiverDocumentSerializer,
     DossierSerializer,
     PageSerializer,
     PagePagesSerializer,
+    RejeterDocumentSerializer,
     TypeDocumentListSerializer,
     TypeDocumentSerializer,
     VersionDocumentSerializer,
@@ -51,6 +54,7 @@ from .serializers import (
 )
 from .services import (
     classification_visible,
+    document_modifiable_par_utilisateur,
     documents_visibles,
     dossiers_visibles,
     journaliser_action,
@@ -90,7 +94,7 @@ class FichierTropVolumineux(APIException):
 
 
 def est_visible_type(type_document, utilisateur):
-    if utilisateur.is_superuser:
+    if utilisateur.is_superuser or utilisateur.a_role("administrateur"):
         return True
     role_ids = set(utilisateur.roles.values_list("id", flat=True))
     autorises = set(type_document.roles_autorises.values_list("id", flat=True))
@@ -142,12 +146,17 @@ class TypeDocumentViewSet(viewsets.ModelViewSet):
     http_method_names = ["get", "post", "patch", "delete", "head", "options"]
 
     def get_permissions(self):
-        self.permission_code = (
-            "type_document.consulter"
-            if self.action in {"list", "retrieve"}
-            or (self.action == "champs" and self.request.method == "GET")
-            else "type_document.gerer"
-        )
+        self.permission_code = "type_document.gerer"
+        if self.action in {"list", "retrieve"} or (
+            self.action == "champs" and self.request.method == "GET"
+        ):
+            self.permission_code = "type_document.consulter"
+            if (
+                self.action in {"list", "retrieve"}
+                and self.request.user.is_authenticated
+                and not self.request.user.a_permission("type_document.consulter")
+            ):
+                self.permission_code = "document.creer"
         return super().get_permissions()
 
     def get_queryset(self):
@@ -167,7 +176,7 @@ class TypeDocumentViewSet(viewsets.ModelViewSet):
     @extend_schema(
         tags=TAG_TYPES,
         summary="Lister les types de documents",
-        description="Permission requise : `type_document.consulter`. Les types restreints sont filtrés selon les rôles.",
+        description="Permission requise : `type_document.consulter` ou `document.creer`. Les types restreints sont filtrés selon les rôles.",
         responses=TypeDocumentListSerializer(many=True),
         examples=[
             OpenApiExample(
@@ -207,7 +216,7 @@ class TypeDocumentViewSet(viewsets.ModelViewSet):
     @extend_schema(
         tags=TAG_TYPES,
         summary="Consulter un type de document",
-        description="Permission requise : `type_document.consulter`. Un type non autorisé est masqué par une réponse 404.",
+        description="Permission requise : `type_document.consulter` ou `document.creer`. Un type non autorisé est masqué par une réponse 404.",
         responses={200: TypeDocumentSerializer, 404: OpenApiResponse(description="Type absent ou non visible.")},
     )
     def retrieve(self, request, *args, **kwargs):
@@ -451,7 +460,7 @@ class DossierViewSet(viewsets.ModelViewSet):
 
 class DocumentViewSet(viewsets.ModelViewSet):
     queryset = Document.objects.none()
-    permission_classes = [IsAuthenticated, PermissionMetierRequise]
+    permission_classes = [IsAuthenticated, PermissionMetierRequise, RoleLot2Requis]
     filterset_class = DocumentFilter
     search_fields = ["reference", "titre", "titre_ar"]
     ordering_fields = ["date_creation", "annee_document", "reference"]
@@ -467,26 +476,23 @@ class DocumentViewSet(viewsets.ModelViewSet):
             "partial_update": "document.modifier",
             "destroy": "document.supprimer",
             "verifier_integrite": "document.consulter",
+            "desarchiver": "documents.classer",
+            "rejeter": "document.valider",
             "versions": "document.consulter" if self.request.method == "GET" else "document.modifier",
         }
         if self.action == "changer_statut":
             cible = self.request.data.get("statut")
             self.permission_code = (
-                "document.valider"
-                if cible in {Document.Statut.VALIDE, Document.Statut.ARCHIVE}
-                else "document.modifier"
+                "documents.classer"
+                if cible == Document.Statut.ARCHIVE
+                else (
+                    "document.valider"
+                    if cible == Document.Statut.VALIDE
+                    else "document.modifier"
+                )
             )
         else:
             self.permission_code = permissions.get(self.action, "document.consulter")
-            if self.action == "versions" and self.request.method == "POST":
-                utilisateur = self.request.user
-                if (
-                    getattr(utilisateur, "is_authenticated", False)
-                    and utilisateur.a_permission("document.modifier")
-                ):
-                    self.permission_code = "document.modifier"
-                else:
-                    self.permission_code = "document.valider"
         return super().get_permissions()
 
     def get_queryset(self):
@@ -494,7 +500,9 @@ class DocumentViewSet(viewsets.ModelViewSet):
             return Document.objects.none()
         queryset = documents_visibles(self.request.user)
         if self.action == "list":
-            return queryset.select_related("type_document", "dossier")
+            return queryset.select_related(
+                "type_document", "dossier", "lot", "emplacement"
+            )
         return queryset.prefetch_related("versions__pages")
 
     def get_serializer_class(self):
@@ -570,11 +578,10 @@ class DocumentViewSet(viewsets.ModelViewSet):
     @transaction.atomic
     def partial_update(self, request, *args, **kwargs):
         document = self.get_object()
-        if (
-            document.statut in {Document.Statut.VALIDE, Document.Statut.ARCHIVE}
-            and not request.user.a_permission("document.valider")
-        ):
-            raise ConflitAPI("Une fiche validée ou archivée ne peut pas être modifiée.")
+        if not document_modifiable_par_utilisateur(document, request.user):
+            raise ConflitAPI(
+                "Une fiche transmise au contrôle ou verrouillée ne peut pas être modifiée par ce rôle."
+            )
         serializer = self.get_serializer(document, data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
         type_document = serializer.validated_data.get(
@@ -609,13 +616,18 @@ class DocumentViewSet(viewsets.ModelViewSet):
         document = self.get_object()
         if document.statut != Document.Statut.BROUILLON:
             raise ConflitAPI("Seules les fiches en brouillon peuvent être supprimées.")
-        journaliser_suppression(request, "Document", document)
+        journaliser_suppression(
+            request,
+            "Document",
+            document,
+            {"cree_par_id": document.cree_par_id, "reference": document.reference},
+        )
         return super().destroy(request, *args, **kwargs)
 
     @extend_schema(
         tags=TAG_DOCUMENTS,
         summary="Changer le statut d’une fiche",
-        description="Permission `document.modifier` pour le flux d’indexation; `document.valider` pour valider ou archiver. Transitions autorisées : brouillon → en_indexation → en_controle → valide → archive. Le créateur ne peut pas valider sa propre fiche.",
+        description="Permission `document.modifier` pour le flux d’indexation, `document.valider` pour valider et `documents.classer` pour archiver. Transitions autorisées : brouillon → en_indexation → en_controle → valide → archive. Le créateur ne peut pas valider sa propre fiche.",
         request=ChangerStatutDocumentSerializer,
         responses={200: DocumentSerializer, 400: OpenApiResponse(description="Transition interdite ou auto-validation."), 403: OpenApiResponse(description="Permission insuffisante.")},
     )
@@ -632,6 +644,14 @@ class DocumentViewSet(viewsets.ModelViewSet):
         }
         if transitions.get(document.statut) != cible:
             raise ValidationError({"statut": ["Cette transition de statut n'est pas autorisée."]})
+        if cible in {Document.Statut.VALIDE, Document.Statut.ARCHIVE} and document.lot_id:
+            raise ValidationError(
+                {"statut": ["Les documents d'un lot doivent suivre le workflow du lot."]}
+            )
+        if cible == Document.Statut.EN_CONTROLE and not document.versions.exists():
+            raise ValidationError(
+                {"statut": ["Un fichier doit être téléversé avant la transmission au contrôle."]}
+            )
         if cible == Document.Statut.VALIDE and document.cree_par_id == request.user.pk:
             raise ValidationError({"statut": ["Vous ne pouvez pas valider un document que vous avez créé."]})
         if cible in {Document.Statut.VALIDE, Document.Statut.ARCHIVE}:
@@ -649,6 +669,52 @@ class DocumentViewSet(viewsets.ModelViewSet):
 
     @extend_schema(
         tags=TAG_DOCUMENTS,
+        summary="Refuser une fiche et la renvoyer en correction",
+        description="Permission requise : `document.valider`. Réservé aux fiches hors lot transmises au contrôle; le motif est conservé dans le journal d’audit.",
+        request=RejeterDocumentSerializer,
+        responses={
+            200: DocumentSerializer,
+            400: OpenApiResponse(description="Fiche non contrôlable ou motif invalide."),
+            403: OpenApiResponse(description="Permission insuffisante."),
+        },
+    )
+    @action(detail=True, methods=["post"], url_path="rejeter")
+    @transaction.atomic
+    def rejeter(self, request, pk=None):
+        document = self.get_object()
+        if document.lot_id:
+            raise ValidationError(
+                {"document": ["Les documents d'un lot doivent être rejetés via son contrôle qualité."]}
+            )
+        if document.statut != Document.Statut.EN_CONTROLE:
+            raise ValidationError(
+                {"statut": ["Seule une fiche en contrôle peut être renvoyée en correction."]}
+            )
+        if document.cree_par_id == request.user.pk:
+            raise ValidationError(
+                {"document": ["Vous ne pouvez pas contrôler une fiche que vous avez créée."]}
+            )
+        serializer = RejeterDocumentSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        ancien = document.statut
+        document.statut = Document.Statut.EN_INDEXATION
+        document.save(update_fields=["statut"])
+        journaliser_action(
+            request,
+            JournalAudit.Action.VALIDATION,
+            "Document",
+            document,
+            {
+                "evenement": "rejet_pour_correction",
+                "ancien_statut": ancien,
+                "nouveau_statut": document.statut,
+                "motif": serializer.validated_data["motif"],
+            },
+        )
+        return Response(DocumentSerializer(document).data)
+
+    @extend_schema(
+        tags=TAG_DOCUMENTS,
         summary="Vérifier l’intégrité du fichier courant",
         description="Permission requise : `document.consulter`. Recalcule l’empreinte SHA-256 du fichier courant.",
         responses=VerificationIntegriteSerializer,
@@ -658,14 +724,62 @@ class DocumentViewSet(viewsets.ModelViewSet):
         document = self.get_object()
         version = document.version_courante
         if version is None or not version.fichier:
-            return Response({"integre": False, "empreinte": ""})
+            resultat = {"integre": False, "empreinte": ""}
+            journaliser_action(
+                request,
+                JournalAudit.Action.CONSULTATION,
+                "Document",
+                document,
+                {"evenement": "verification_integrite", "integre": False},
+            )
+            return Response(resultat)
         empreinte = version.calculer_empreinte()
-        return Response(
-            {
-                "integre": empreinte == version.empreinte_sha256,
-                "empreinte": empreinte,
-            }
+        integre = empreinte == version.empreinte_sha256
+        journaliser_action(
+            request,
+            JournalAudit.Action.CONSULTATION,
+            "Document",
+            document,
+            {"evenement": "verification_integrite", "integre": integre},
         )
+        return Response({"integre": integre, "empreinte": empreinte})
+
+    @extend_schema(
+        tags=TAG_DOCUMENTS,
+        summary="Désarchiver un document",
+        description="Réservé à l’Archiviste. Le document revient à l’état validé; son dossier et son emplacement sont conservés. Un motif est obligatoire et audité.",
+        request=DesarchiverDocumentSerializer,
+        responses={
+            200: DocumentSerializer,
+            400: OpenApiResponse(description="Document non archivé ou motif invalide."),
+            403: OpenApiResponse(description="Action réservée à l’Archiviste."),
+        },
+    )
+    @action(detail=True, methods=["post"], url_path="desarchiver")
+    @transaction.atomic
+    def desarchiver(self, request, pk=None):
+        document = self.get_object()
+        if document.statut != Document.Statut.ARCHIVE:
+            raise ValidationError(
+                {"statut": ["Seul un document archivé peut être désarchivé."]}
+            )
+        serializer = DesarchiverDocumentSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        document.statut = Document.Statut.VALIDE
+        document.save(update_fields=["statut"])
+        journaliser_action(
+            request,
+            JournalAudit.Action.MODIFICATION,
+            "Document",
+            document,
+            {
+                "evenement": "desarchivage",
+                "ancien_statut": Document.Statut.ARCHIVE,
+                "nouveau_statut": Document.Statut.VALIDE,
+                "motif": serializer.validated_data["motif"],
+            },
+        )
+        return Response(DocumentSerializer(document).data)
 
     @extend_schema(
         tags=TAG_VERSIONS,
@@ -685,11 +799,10 @@ class DocumentViewSet(viewsets.ModelViewSet):
                 page if page is not None else versions, many=True
             ).data
             return self.get_paginated_response(data) if page is not None else Response(data)
-        if (
-            document.statut in {Document.Statut.VALIDE, Document.Statut.ARCHIVE}
-            and not request.user.a_permission("document.valider")
-        ):
-            raise ConflitAPI("Une fiche validée ou archivée ne peut pas être modifiée.")
+        if not document_modifiable_par_utilisateur(document, request.user):
+            raise ConflitAPI(
+                "Une fiche transmise au contrôle ou verrouillée ne peut pas être modifiée par ce rôle."
+            )
         serializer = VersionUploadSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         fichier = serializer.validated_data["fichier"]
@@ -709,6 +822,30 @@ class DocumentViewSet(viewsets.ModelViewSet):
             version,
             {"document_id": document.pk, "commentaire": commentaire},
         )
+        if document.lot_id and document.lot.statut in {
+            "en_cours",
+            "a_reprendre",
+        }:
+            from apps.digitization.models import TacheOCR
+            from apps.digitization.services import executer_ocr_arriere_plan
+
+            tache = TacheOCR.objects.create(
+                document=document,
+                langue=TacheOCR.Langue.BILINGUE,
+            )
+            journaliser_creation(
+                request,
+                "TacheOCR",
+                tache,
+                {
+                    "evenement": "ocr_demarre",
+                    "document_id": document.pk,
+                    "langue": tache.langue,
+                },
+            )
+            transaction.on_commit(
+                lambda task_id=tache.pk: executer_ocr_arriere_plan(task_id)
+            )
         return Response(
             VersionDocumentSerializer(version).data,
             status=status.HTTP_201_CREATED,
@@ -735,6 +872,11 @@ class VersionDownloadView(APIView):
         document = get_object_or_404(
             documents_visibles(request.user), pk=version.document_id
         )
+        if (
+            not version.fichier
+            or not version.fichier.storage.exists(version.fichier.name)
+        ):
+            raise NotFound("Le fichier de cette version n'est plus disponible.")
         empreinte = version.calculer_empreinte()
         if empreinte != version.empreinte_sha256:
             journaliser_action(
@@ -753,7 +895,11 @@ class VersionDownloadView(APIView):
             {"document_id": document.pk, "numero_version": version.numero_version},
         )
         version.fichier.open("rb")
-        response = FileResponse(version.fichier.file, content_type="application/octet-stream")
+        content_type = mimetypes.guess_type(version.fichier.name)[0]
+        response = FileResponse(
+            version.fichier,
+            content_type=content_type or "application/octet-stream",
+        )
         response["Content-Disposition"] = content_disposition_header(
             True, os.path.basename(version.fichier.name)
         )
@@ -764,15 +910,6 @@ class VersionCouranteView(generics.GenericAPIView):
     permission_classes = [IsAuthenticated, PermissionMetierRequise]
     permission_code = "document.modifier"
     serializer_class = VersionDocumentSerializer
-
-    def get_permissions(self):
-        utilisateur = self.request.user
-        if (
-            getattr(utilisateur, "is_authenticated", False)
-            and not utilisateur.a_permission("document.modifier")
-        ):
-            self.permission_code = "document.valider"
-        return super().get_permissions()
 
     @extend_schema(
         tags=TAG_VERSIONS,
@@ -788,11 +925,10 @@ class VersionCouranteView(generics.GenericAPIView):
         document = get_object_or_404(
             documents_visibles(request.user), pk=version.document_id
         )
-        if (
-            document.statut in {Document.Statut.VALIDE, Document.Statut.ARCHIVE}
-            and not request.user.a_permission("document.valider")
-        ):
-            raise ConflitAPI("Une fiche validée ou archivée ne peut pas être modifiée.")
+        if not document_modifiable_par_utilisateur(document, request.user):
+            raise ConflitAPI(
+                "Une fiche transmise au contrôle ou verrouillée ne peut pas être modifiée par ce rôle."
+            )
         VersionDocument.objects.filter(
             document=version.document, courante=True
         ).exclude(pk=version.pk).update(courante=False)
@@ -886,6 +1022,12 @@ class PageViewSet(viewsets.GenericViewSet, mixins.RetrieveModelMixin, mixins.Upd
     @transaction.atomic
     def partial_update(self, request, *args, **kwargs):
         page = self.get_object()
+        if not document_modifiable_par_utilisateur(
+            page.version.document, request.user
+        ):
+            raise ConflitAPI(
+                "Le texte OCR ne peut pas être modifié après la transmission au contrôle."
+            )
         ancien_texte = page.texte_ocr
         serializer = self.get_serializer(page, data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)

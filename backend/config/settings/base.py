@@ -252,3 +252,24 @@ DEFAULT_FROM_EMAIL = config(
     "DEFAULT_FROM_EMAIL",
     default=f"GED ENG <{EMAIL_HOST_USER}>" if EMAIL_HOST_USER else "GED ENG <noreply@eng.mr>",
 )
+
+# --- Paiement simulé (mock) et passerelle configurable ---
+PAYMENT_PROVIDER = config("PAYMENT_PROVIDER", default="mock")
+PAYMENT_MOCK_ENABLED = config("PAYMENT_MOCK_ENABLED", default=DEBUG, cast=bool)
+BANKILY_ENV = config("BANKILY_ENV", default="sandbox_simule")
+BANKILY_BASE_URL = config("BANKILY_BASE_URL", default="https://sandbox.bankily.mr/api/v1")
+BANKILY_CLIENT_ID = config("BANKILY_CLIENT_ID", default="")
+BANKILY_CLIENT_SECRET = config("BANKILY_CLIENT_SECRET", default="")
+BANKILY_MERCHANT_CODE = config("BANKILY_MERCHANT_CODE", default="ENG_MR_SANDBOX")
+BANKILY_WEBHOOK_SECRET = config(
+    "BANKILY_WEBHOOK_SECRET",
+    default="dev_sandbox_webhook_secret_change_in_prod",
+)
+TARIFS_DEMANDE_MRU = {
+    "duplicata_diplome": "2000.00",
+    "releve_notes": "500.00",
+    "attestation_scolarite": "300.00",
+    "attestation_reussite": "300.00",
+    "copie_certifiee": "500.00",
+}
+FRAIS_SERVICE = TARIFS_DEMANDE_MRU

@@ -33,13 +33,6 @@ UTILISATEURS_DEMO = (
         },
     ),
     ("ged-demo-externe", "Externe Démo", "externe", ("externe",), None),
-    (
-        "ged-demo-superadmin",
-        "Super administrateur Démo",
-        "externe",
-        ("externe", "super_administrateur"),
-        None,
-    ),
     ("ged-demo-rh", "Agent RH Démo", "externe", ("externe", "agent_rh"), None),
     ("ged-demo-enseignant", "Enseignant Démo", "externe", ("externe", "enseignant"), None),
     (

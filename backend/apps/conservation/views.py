@@ -1,9 +1,10 @@
+from django.db import transaction
 from django.db.models import Count
 from django_filters.rest_framework import DjangoFilterBackend
 from drf_spectacular.utils import OpenApiResponse, extend_schema
 from rest_framework import viewsets
 from rest_framework.decorators import action
-from rest_framework.exceptions import ValidationError
+from rest_framework.exceptions import APIException, ValidationError
 from rest_framework.permissions import BasePermission, IsAuthenticated
 from rest_framework.response import Response
 
@@ -25,8 +26,15 @@ from .serializers import (
     EmplacementPhysiqueSerializer,
     LigneBordereauSerializer,
     LigneBordereauUpdateSerializer,
+    RejeterBordereauSerializer,
     RegleConservationSerializer,
 )
+
+
+class ConflitConservation(APIException):
+    status_code = 409
+    default_detail = "Cette ressource est encore utilisée et ne peut pas être supprimée."
+    default_code = "ressource_utilisee"
 
 
 class PermissionBordereau(BasePermission):
@@ -73,6 +81,20 @@ class RegleConservationViewSet(viewsets.ModelViewSet):
             entite="RegleConservation", id_cible=serializer.instance.pk,
         )
 
+    def perform_destroy(self, instance):
+        if instance.type_document.documents.exists():
+            raise ConflitConservation(
+                "La règle ne peut pas être supprimée tant que des documents utilisent ce type."
+            )
+        cible = instance.pk
+        instance.delete()
+        journaliser(
+            self.request,
+            JournalAudit.Action.SUPPRESSION,
+            entite="RegleConservation",
+            id_cible=cible,
+        )
+
 
 class EmplacementPhysiqueViewSet(viewsets.ModelViewSet):
     serializer_class = EmplacementPhysiqueSerializer
@@ -101,6 +123,20 @@ class EmplacementPhysiqueViewSet(viewsets.ModelViewSet):
             entite="EmplacementPhysique", id_cible=serializer.instance.pk,
         )
 
+    def perform_destroy(self, instance):
+        if instance.documents.exists():
+            raise ConflitConservation(
+                "Cet emplacement ne peut pas être supprimé tant qu'il contient des documents."
+            )
+        cible = instance.pk
+        instance.delete()
+        journaliser(
+            self.request,
+            JournalAudit.Action.SUPPRESSION,
+            entite="EmplacementPhysique",
+            id_cible=cible,
+        )
+
 
 class BordereauEliminationViewSet(viewsets.ModelViewSet):
     queryset = (
@@ -124,6 +160,10 @@ class BordereauEliminationViewSet(viewsets.ModelViewSet):
         journaliser(
             self.request, JournalAudit.Action.CREATION,
             entite="BordereauElimination", id_cible=bordereau.pk,
+            details={
+                "evenement": "bordereau_cree",
+                "numero": bordereau.numero,
+            },
         )
 
     def perform_update(self, serializer):
@@ -133,16 +173,27 @@ class BordereauEliminationViewSet(viewsets.ModelViewSet):
         journaliser(
             self.request, JournalAudit.Action.MODIFICATION,
             entite="BordereauElimination", id_cible=bordereau.pk,
+            details={
+                "evenement": "bordereau_modifie",
+                "numero": bordereau.numero,
+            },
         )
 
     def perform_destroy(self, instance):
         if instance.statut != BordereauElimination.Statut.BROUILLON:
-            raise ValidationError("Seul un bordereau en brouillon peut être supprimé.")
+            raise ConflitConservation(
+                "Seul un bordereau en brouillon peut être supprimé."
+            )
         bordereau_id = instance.pk
         instance.delete()
         journaliser(
             self.request, JournalAudit.Action.SUPPRESSION,
             entite="BordereauElimination", id_cible=bordereau_id,
+            details={
+                "evenement": "bordereau_supprime",
+                "numero": instance.numero,
+                "etabli_par_id": instance.etabli_par_id,
+            },
         )
 
     @extend_schema(
@@ -162,11 +213,12 @@ class BordereauEliminationViewSet(viewsets.ModelViewSet):
         journaliser(
             request, JournalAudit.Action.VALIDATION,
             entite="BordereauElimination", id_cible=bordereau.pk,
+            details={"evenement": "bordereau_valide"},
         )
         return Response(BordereauSerializer(bordereau).data)
 
     @extend_schema(
-        request=None,
+        request=RejeterBordereauSerializer,
         responses={
             200: BordereauSerializer,
             400: OpenApiResponse(description="Bordereau non rejetable"),
@@ -175,14 +227,21 @@ class BordereauEliminationViewSet(viewsets.ModelViewSet):
     @action(detail=True, methods=["post"])
     def rejeter(self, request, pk=None):
         bordereau = self.get_object()
+        serializer = RejeterBordereauSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
         try:
-            bordereau.rejeter(request.user)
+            bordereau.rejeter(
+                request.user, serializer.validated_data["motif"]
+            )
         except ValueError as exc:
             raise ValidationError({"detail": str(exc)}) from exc
         journaliser(
             request, JournalAudit.Action.MODIFICATION,
             entite="BordereauElimination", id_cible=bordereau.pk,
-            details={"evenement": "bordereau_rejete"},
+            details={
+                "evenement": "bordereau_rejete",
+                "motif": bordereau.motif_rejet,
+            },
         )
         return Response(BordereauSerializer(bordereau).data)
 
@@ -239,9 +298,12 @@ class LigneBordereauViewSet(viewsets.ModelViewSet):
             return LigneBordereauUpdateSerializer
         return LigneBordereauSerializer
 
+    @transaction.atomic
     def perform_create(self, serializer):
         bordereau = serializer.validated_data["bordereau"]
-        document = serializer.validated_data["document"]
+        document = Document.objects.select_for_update().get(
+            pk=serializer.validated_data["document"].pk
+        )
         if bordereau.statut != BordereauElimination.Statut.BROUILLON:
             raise ValidationError("Les lignes ne peuvent être ajoutées qu'à un brouillon.")
         if document.statut != Document.Statut.A_ELIMINER:
@@ -250,14 +312,41 @@ class LigneBordereauViewSet(viewsets.ModelViewSet):
             bordereau__statut=BordereauElimination.Statut.REJETE
         ).exists():
             raise ValidationError("Le document figure déjà dans un bordereau actif.")
-        serializer.save()
+        ligne = serializer.save()
+        journaliser(
+            self.request,
+            JournalAudit.Action.CREATION,
+            entite="LigneBordereau",
+            id_cible=ligne.pk,
+            details={"bordereau_id": bordereau.pk, "document_id": document.pk},
+        )
 
     def perform_update(self, serializer):
         if serializer.instance.bordereau.statut != BordereauElimination.Statut.BROUILLON:
             raise ValidationError("Seul un bordereau en brouillon peut être modifié.")
-        serializer.save()
+        ligne = serializer.save()
+        journaliser(
+            self.request,
+            JournalAudit.Action.MODIFICATION,
+            entite="LigneBordereau",
+            id_cible=ligne.pk,
+            details={
+                "bordereau_id": ligne.bordereau_id,
+                "document_id": ligne.document_id,
+            },
+        )
 
     def perform_destroy(self, instance):
         if instance.bordereau.statut != BordereauElimination.Statut.BROUILLON:
             raise ValidationError("Seul un bordereau en brouillon peut être modifié.")
+        cible = instance.pk
+        bordereau_id = instance.bordereau_id
+        document_id = instance.document_id
         instance.delete()
+        journaliser(
+            self.request,
+            JournalAudit.Action.SUPPRESSION,
+            entite="LigneBordereau",
+            id_cible=cible,
+            details={"bordereau_id": bordereau_id, "document_id": document_id},
+        )

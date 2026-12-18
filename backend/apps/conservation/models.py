@@ -78,6 +78,7 @@ class BordereauElimination(models.Model):
     statut = models.CharField(
         max_length=10, choices=Statut.choices, default=Statut.BROUILLON, db_index=True
     )
+    motif_rejet = models.TextField(blank=True)
     etabli_par = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.PROTECT,
@@ -121,15 +122,21 @@ class BordereauElimination(models.Model):
         self.statut = self.Statut.VALIDE
         self.save(update_fields=["statut"])
 
-    def rejeter(self, utilisateur):
+    @transaction.atomic
+    def rejeter(self, utilisateur, motif):
         if not utilisateur.a_role("direction") or utilisateur.a_role("administrateur"):
             raise PermissionDenied(
                 "Seule la Direction peut rejeter un bordereau d'élimination."
             )
+        if utilisateur.pk == self.etabli_par_id:
+            raise PermissionDenied(
+                "L'auteur du bordereau ne peut pas rejeter sa propre demande."
+            )
         if self.statut != self.Statut.BROUILLON:
             raise ValueError("Seul un bordereau en brouillon peut être rejeté.")
         self.statut = self.Statut.REJETE
-        self.save(update_fields=["statut"])
+        self.motif_rejet = motif
+        self.save(update_fields=["statut", "motif_rejet"])
 
     @transaction.atomic
     def executer(self, utilisateur):
@@ -152,7 +159,24 @@ class BordereauElimination(models.Model):
             raise ValueError(
                 "Tous les documents doivent encore être marqués « à éliminer »."
             )
-        Document.objects.filter(pk__in=ids).update(statut=Document.Statut.ELIMINE)
+        for document in documents:
+            ancien_statut = document.statut
+            document.statut = Document.Statut.ELIMINE
+            document.save(update_fields=["statut"])
+            from apps.accounts.models import JournalAudit
+
+            JournalAudit.objects.create(
+                utilisateur=utilisateur,
+                action=JournalAudit.Action.VALIDATION,
+                entite_cible="Document",
+                id_cible=document.pk,
+                details={
+                    "evenement": "elimination_executee",
+                    "ancien_statut": ancien_statut,
+                    "nouveau_statut": Document.Statut.ELIMINE,
+                    "bordereau_id": self.pk,
+                },
+            )
         self.statut = self.Statut.EXECUTE
         self.save(update_fields=["statut"])
 

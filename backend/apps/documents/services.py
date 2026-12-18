@@ -13,9 +13,25 @@ ROLES_CONFIDENTIEL = {
     "auditeur",
 }
 
+STATUTS_DOCUMENT_VERROUILLES = {
+    Document.Statut.EN_CONTROLE,
+    Document.Statut.VALIDE,
+    Document.Statut.REJETE,
+    Document.Statut.ARCHIVE,
+    Document.Statut.A_ELIMINER,
+    Document.Statut.ELIMINE,
+}
+
+
+def document_modifiable_par_utilisateur(document, utilisateur):
+    return (
+        document.statut not in STATUTS_DOCUMENT_VERROUILLES
+        or utilisateur.a_permission("document.valider")
+    )
+
 
 def types_visibles(utilisateur):
-    if utilisateur.is_superuser:
+    if utilisateur.is_superuser or utilisateur.a_role("administrateur"):
         return TypeDocument.objects.all()
     roles = utilisateur.roles.all()
     queryset = TypeDocument.objects.filter(
@@ -41,6 +57,8 @@ def dossier_visible(dossier, role_ids):
 
 def dossiers_visibles(utilisateur):
     """Construit les dossiers visibles à partir de leurs restrictions héritées."""
+    if utilisateur.is_superuser or utilisateur.a_role("administrateur"):
+        return set(Dossier.objects.values_list("id", flat=True))
     role_ids = set(utilisateur.roles.values_list("id", flat=True))
     privilegie = utilisateur.is_superuser or utilisateur.roles.filter(
         code__in=ROLES_CONFIDENTIEL
@@ -80,6 +98,8 @@ def dossiers_visibles(utilisateur):
 
 
 def classification_visible(classification, utilisateur):
+    if utilisateur.is_superuser or utilisateur.a_role("administrateur"):
+        return True
     if classification == Classification.CONFIDENTIEL:
         return utilisateur.is_superuser or utilisateur.roles.filter(
             code__in=ROLES_CONFIDENTIEL
@@ -94,7 +114,7 @@ def documents_visibles(utilisateur):
         .prefetch_related("type_document__roles_autorises")
         .order_by("-date_creation")
     )
-    if utilisateur.is_superuser:
+    if utilisateur.is_superuser or utilisateur.a_role("administrateur"):
         return queryset
     queryset = queryset.filter(
         Q(type_document__roles_autorises__isnull=True)
@@ -106,16 +126,23 @@ def documents_visibles(utilisateur):
     if not utilisateur.roles.filter(code__in=ROLES_CONFIDENTIEL).exists():
         queryset = queryset.exclude(classification=Classification.CONFIDENTIEL)
         queryset = queryset.exclude(type_document__confidentiel=True)
-    if utilisateur.type_utilisateur in {"ancien_etudiant", "externe"}:
+    if (
+        utilisateur.type_utilisateur in {"ancien_etudiant", "externe"}
+        and not utilisateur.a_role("administrateur")
+    ):
         queryset = queryset.none()
     if (
         utilisateur.roles.filter(code="archiviste").exists()
-        and not utilisateur.roles.filter(code__in={"administrateur", "super_administrateur"}).exists()
+        and not utilisateur.roles.filter(code="administrateur").exists()
         and not utilisateur.is_superuser
     ):
         queryset = queryset.filter(
-            lot__isnull=False,
-            lot__statut="valide",
+            statut__in=[
+                Document.Statut.VALIDE,
+                Document.Statut.ARCHIVE,
+                Document.Statut.A_ELIMINER,
+                Document.Statut.ELIMINE,
+            ]
         )
     return queryset.distinct()
 

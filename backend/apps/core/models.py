@@ -1,3 +1,5 @@
+import uuid
+
 from django.conf import settings
 from django.db import models
 from django.utils import timezone
@@ -11,16 +13,42 @@ class Notification(models.Model):
         SMS = "sms", "SMS"
         INTERNE = "interne", "Dans l'application"
 
+    class TypeEvenement(models.TextChoices):
+        MESSAGE = "message", "Message"
+        ACCUSE_LECTURE = "accuse_lecture", "Accusé de lecture"
+
     destinataire = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.CASCADE,
         related_name="notifications",
+    )
+    expediteur = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="notifications_envoyees",
+    )
+    groupe_id = models.UUIDField(default=uuid.uuid4, db_index=True)
+    type_evenement = models.CharField(
+        max_length=20,
+        choices=TypeEvenement.choices,
+        default=TypeEvenement.MESSAGE,
+    )
+    notification_origine = models.ForeignKey(
+        "self",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="accuses_lecture",
     )
     canal = models.CharField(max_length=10, choices=Canal.choices, default=Canal.INTERNE)
     sujet = models.CharField(max_length=200)
     message = models.TextField()
     lue = models.BooleanField(default=False)
     date_envoi = models.DateTimeField(null=True, blank=True)
+    date_reception = models.DateTimeField(null=True, blank=True)
+    date_lecture = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         ordering = ["-id"]
@@ -33,9 +61,43 @@ class Notification(models.Model):
         self.date_envoi = timezone.now()
         self.save(update_fields=["date_envoi"])
 
-    def marquer_lue(self):
+    def marquer_lue(self, date_lecture=None):
+        if self.lue:
+            return False
+
         self.lue = True
-        self.save(update_fields=["lue"])
+        self.date_lecture = date_lecture or timezone.now()
+        self.save(update_fields=["lue", "date_lecture"])
+
+        if (
+            self.expediteur_id
+            and self.expediteur_id != self.destinataire_id
+            and self.type_evenement == self.TypeEvenement.MESSAGE
+        ):
+            identite = self.destinataire.get_full_name() or self.destinataire.username
+            Notification.objects.create(
+                destinataire=self.expediteur,
+                sujet="Accusé de lecture",
+                message=f"{identite} a lu votre notification « {self.sujet} ».",
+                canal=self.Canal.INTERNE,
+                type_evenement=self.TypeEvenement.ACCUSE_LECTURE,
+                notification_origine=self,
+                groupe_id=self.groupe_id,
+                date_envoi=self.date_lecture,
+            )
+        return True
+
+
+class PreferenceNotification(models.Model):
+    utilisateur = models.OneToOneField(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="preference_notification",
+    )
+    son_actif = models.BooleanField(default=False)
+
+    def __str__(self):
+        return f"Préférences de notification : {self.utilisateur}"
 
 
 class Sauvegarde(models.Model):

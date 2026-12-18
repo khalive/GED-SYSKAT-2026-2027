@@ -1,5 +1,8 @@
 from rest_framework import serializers
 
+from apps.conservation.models import EmplacementPhysique
+from apps.documents.models import Document, Dossier
+
 from .models import ControleQualite, LotNumerisation, TacheOCR
 
 
@@ -76,6 +79,8 @@ class ControleQualiteSerializer(serializers.ModelSerializer):
             "controleur_nom",
             "date_controle",
             "taux_conformite",
+            "taille_echantillon",
+            "documents_conformes",
             "decision",
             "commentaire",
         )
@@ -85,14 +90,42 @@ class ControleQualiteSerializer(serializers.ModelSerializer):
             "controleur",
             "controleur_nom",
             "date_controle",
+            "taux_conformite",
         )
 
-    def validate_taux_conformite(self, value):
-        if not 0 <= value <= 100:
+    def validate(self, attrs):
+        taille = attrs.get("taille_echantillon", 0)
+        conformes = attrs.get("documents_conformes", 0)
+        if taille < 1:
             raise serializers.ValidationError(
-                "Le taux doit être compris entre 0 et 100."
+                {"taille_echantillon": "L'échantillon doit contenir au moins un document."}
             )
-        return value
+        if conformes > taille:
+            raise serializers.ValidationError(
+                {"documents_conformes": "Le nombre conforme ne peut pas dépasser la taille de l'échantillon."}
+            )
+        attrs["taux_conformite"] = round(conformes / taille * 100, 1)
+        return attrs
+
+
+class DocumentArchivageSerializer(serializers.Serializer):
+    document = serializers.PrimaryKeyRelatedField(queryset=Document.objects.all())
+    dossier = serializers.PrimaryKeyRelatedField(queryset=Dossier.objects.all())
+    emplacement = serializers.PrimaryKeyRelatedField(
+        queryset=EmplacementPhysique.objects.all()
+    )
+
+
+class ArchivageLotSerializer(serializers.Serializer):
+    documents = DocumentArchivageSerializer(many=True)
+
+    def validate_documents(self, documents):
+        ids = [item["document"].pk for item in documents]
+        if len(ids) != len(set(ids)):
+            raise serializers.ValidationError(
+                "Chaque document du lot doit figurer une seule fois."
+            )
+        return documents
 
 
 class PageControlesQualiteSerializer(serializers.Serializer):
@@ -124,6 +157,10 @@ class TacheOCRSerializer(serializers.ModelSerializer):
             "langue",
             "statut",
             "confiance",
+            "progression",
+            "pages_total",
+            "pages_traitees",
+            "texte_extrait",
             "debut",
             "fin",
             "erreur",
@@ -132,6 +169,10 @@ class TacheOCRSerializer(serializers.ModelSerializer):
             "id",
             "statut",
             "confiance",
+            "progression",
+            "pages_total",
+            "pages_traitees",
+            "texte_extrait",
             "debut",
             "fin",
             "erreur",

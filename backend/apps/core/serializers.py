@@ -1,14 +1,57 @@
 from rest_framework import serializers
 
 from .backup import chemin_archive_sauvegarde
-from .models import ConfigurationSysteme, Notification, Sauvegarde
+from .models import (
+    ConfigurationSysteme,
+    Notification,
+    PreferenceNotification,
+    Sauvegarde,
+)
 
 
 class NotificationSerializer(serializers.ModelSerializer):
+    destinataire_username = serializers.CharField(
+        source="destinataire.username", read_only=True
+    )
+    expediteur_username = serializers.CharField(
+        source="expediteur.username", read_only=True, allow_null=True
+    )
+    statut = serializers.SerializerMethodField()
+
     class Meta:
         model = Notification
-        fields = ("id", "canal", "sujet", "message", "lue", "date_envoi")
+        fields = (
+            "id",
+            "groupe_id",
+            "type_evenement",
+            "notification_origine",
+            "canal",
+            "sujet",
+            "message",
+            "destinataire",
+            "destinataire_username",
+            "expediteur",
+            "expediteur_username",
+            "lue",
+            "statut",
+            "date_envoi",
+            "date_reception",
+            "date_lecture",
+        )
         read_only_fields = fields
+
+    def get_statut(self, obj):
+        if obj.lue:
+            return "lu"
+        if obj.date_reception is not None:
+            return "recu"
+        return "envoye"
+
+
+class PreferenceNotificationSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = PreferenceNotification
+        fields = ("son_actif",)
 
 
 class SauvegardeSerializer(serializers.ModelSerializer):

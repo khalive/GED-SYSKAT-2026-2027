@@ -9,8 +9,11 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.documents.permissions import PermissionMetierRequise
+from apps.documents.services import types_visibles
 from .models import ControleQualite, LotNumerisation, TacheOCR
+from .permissions import RoleLot2ActeurRequis
 from .serializers import (
+    ArchivageLotSerializer,
     ChangerStatutLotSerializer,
     ControleQualiteSerializer,
     LotNumerisationSerializer,
@@ -44,7 +47,11 @@ class LotNumerisationViewSet(
     queryset = LotNumerisation.objects.none()
     serializer_class = LotNumerisationSerializer
     parser_classes = [MultiPartParser, FormParser, JSONParser]
-    permission_classes = [IsAuthenticated, PermissionMetierRequise]
+    permission_classes = [
+        IsAuthenticated,
+        RoleLot2ActeurRequis,
+        PermissionMetierRequise,
+    ]
     filterset_fields = ["statut", "operateur", "date_debut"]
     search_fields = ["numero_lot", "operateur__username"]
     ordering_fields = ["numero_lot", "date_debut", "statut"]
@@ -127,7 +134,7 @@ class LotNumerisationViewSet(
     @extend_schema(
         tags=TAG_LOTS,
         summary="Importer des documents dans un lot",
-        description="Permission requise : `lots.creer`. Importe un ou plusieurs fichiers et déclenche l'OCR en arrière-plan.",
+        description="Permission requise : `lots.creer`. `type_document` doit désigner un type visible pour l’opérateur. Importe un ou plusieurs fichiers et déclenche l'OCR en arrière-plan.",
         responses={201: OpenApiResponse(description="Documents importés avec succès.")},
     )
     @action(detail=True, methods=["post"], url_path="importer", parser_classes=[MultiPartParser, FormParser])
@@ -138,7 +145,16 @@ class LotNumerisationViewSet(
             fichiers = [request.FILES["fichier"]]
         if not fichiers:
             raise ValidationError({"fichier": ["Aucun fichier n'a été fourni pour l'import."]})
-        docs = importer_fichiers_dans_lot(lot, fichiers, request)
+        try:
+            type_document_id = int(request.data.get("type_document"))
+        except (TypeError, ValueError):
+            raise ValidationError(
+                {"type_document": ["Sélectionnez un type de document valide."]}
+            )
+        type_document = get_object_or_404(
+            types_visibles(request.user), pk=type_document_id
+        )
+        docs = importer_fichiers_dans_lot(lot, fichiers, type_document, request)
         lot.refresh_from_db()
         return Response(
             {
@@ -153,7 +169,8 @@ class LotNumerisationViewSet(
     @extend_schema(
         tags=TAG_LOTS,
         summary="Archiver les documents d'un lot validé",
-        description="Permission requise : `documents.classer`. Passe les documents du lot validé au statut archivé.",
+        description="Réservé à l'Archiviste. Le lot doit être validé; tous ses documents doivent l'être, disposer d'une règle de conservation et recevoir un dossier ainsi qu'un emplacement.",
+        request=ArchivageLotSerializer,
         responses={200: OpenApiResponse(description="Lot archivé.")},
     )
     @action(detail=True, methods=["post"], url_path="archiver")
@@ -170,7 +187,12 @@ class LotNumerisationViewSet(
 
 
 class ControlesQualiteView(APIView):
-    permission_classes = [IsAuthenticated, PermissionMetierRequise]
+    lot2_role_requis = "controleur"
+    permission_classes = [
+        IsAuthenticated,
+        RoleLot2ActeurRequis,
+        PermissionMetierRequise,
+    ]
 
     def get_permissions(self):
         decision = self.request.data.get("decision")
@@ -242,7 +264,11 @@ class TacheOCRViewSet(
 ):
     queryset = TacheOCR.objects.none()
     serializer_class = TacheOCRSerializer
-    permission_classes = [IsAuthenticated, PermissionMetierRequise]
+    permission_classes = [
+        IsAuthenticated,
+        RoleLot2ActeurRequis,
+        PermissionMetierRequise,
+    ]
     filterset_fields = ["document", "langue", "statut"]
     search_fields = ["document__reference", "document__titre"]
     ordering_fields = ["id", "statut", "langue"]

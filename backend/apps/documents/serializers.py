@@ -127,6 +127,14 @@ class ChangerStatutDocumentSerializer(serializers.Serializer):
     statut = serializers.ChoiceField(choices=Document.Statut.choices)
 
 
+class RejeterDocumentSerializer(serializers.Serializer):
+    motif = serializers.CharField(min_length=3, max_length=1000)
+
+
+class DesarchiverDocumentSerializer(serializers.Serializer):
+    motif = serializers.CharField(min_length=3, max_length=1000)
+
+
 class VerificationIntegriteSerializer(serializers.Serializer):
     integre = serializers.BooleanField()
     empreinte = serializers.CharField(allow_blank=True)
@@ -156,8 +164,10 @@ class DocumentListSerializer(serializers.ModelSerializer):
             "titre_ar",
             "type_document",
             "type_document_libelle",
+            "lot",
             "dossier",
             "dossier_cote",
+            "emplacement",
             "langue",
             "annee_document",
             "statut",
@@ -234,7 +244,13 @@ class DocumentSerializer(serializers.ModelSerializer):
                 valeur, champ.type_champ
             ):
                 erreurs[champ.nom] = ["La valeur ne correspond pas au type du champ."]
-        inconnues = set(metadata) - noms
+        metadonnees_initiales = (
+            self.instance.metadonnees
+            if self.instance is not None
+            and type_document.pk == self.instance.type_document_id
+            else {}
+        )
+        inconnues = set(metadata) - noms - set(metadonnees_initiales)
         if inconnues:
             erreurs["non_reconnues"] = [
                 f"Champ(s) non reconnu(s) : {', '.join(sorted(inconnues))}."
