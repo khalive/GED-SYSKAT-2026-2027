@@ -9,14 +9,14 @@ L'authentification est basée sur les rôles (RBAC) : les permissions sont attac
 des rôles, puis les rôles aux comptes. Les permissions ne sont pas attribuées directement
 aux utilisateurs. La migration `accounts.0004_profils_et_permissions_initiaux` crée ou
 complète le catalogue des 10 rôles correspondant à `Utilisateur.type_utilisateur` et
-les 4 rôles facultatifs. Les comptes existants et les inscriptions obtiennent le rôle
+les 3 rôles facultatifs. Les comptes existants et les inscriptions obtiennent le rôle
 correspondant à leur type; un administrateur peut ensuite attribuer d'autres rôles.
 Le Django Admin masque les permissions individuelles et les groupes Django; il affiche
 les rôles en lecture seule. Les changements RBAC passent par l'API/écran dédiés.
 
 | Profil | Droits configurés |
 | --- | --- |
-| Administrateur | Comptes, rôles, permissions, types de documents, plan de classement, sauvegardes, supervision et audit. Aucun droit de signature officielle. |
+| Administrateur | Gestion centralisée des comptes, rôles et permissions; accès global au catalogue des permissions et aux entités, y compris les opérations métier sensibles. |
 | Auditeur | Consultation et export CSV du journal d'audit; aucune écriture dans les comptes ou le journal. |
 | Direction | Validation des demandes et éliminations, signature des documents officiels, tableau de bord. Aucun droit de numérisation. |
 | Archiviste | Classement, règles de conservation, emplacements papier et établissement des bordereaux d'élimination. |
@@ -26,15 +26,19 @@ les rôles en lecture seule. Les changements RBAC passent par l'API/écran dédi
 | Agent financier | Vérification des paiements et consultation des documents financiers. |
 | Ancien étudiant | Demandes, suivi et téléchargement de ses documents livrés; pas d'accès aux archives générales. |
 | Utilisateur externe | Vérification publique d'authenticité par code QR uniquement; aucun accès aux archives. |
-| Super administrateur (facultatif) | Paramètres techniques, sauvegardes et supervision; distinct de l'administration fonctionnelle. |
 | Agent RH (facultatif) | Consultation et gestion des dossiers du personnel. |
 | Enseignant (facultatif) | Consultation des procès-verbaux de notes. |
 | Visiteur en lecture seule (facultatif) | Consultation des seuls documents publics. |
                                              
-Les quatre rôles facultatifs ne sont pas ajoutés à `Utilisateur.type_utilisateur` : ils
+Les trois rôles facultatifs ne sont pas ajoutés à `Utilisateur.type_utilisateur` : ils
 restent des rôles RBAC, comme prévu par le schéma à 25 tables. Les permissions initiales
 sont définies par la migration; l'administration peut les faire évoluer dans l'écran
 « Rôles & permissions ». Les rôles système ne peuvent pas être renommés ni supprimés.
+Les sections Supervision système, Registre des sauvegardes et Paramètres système sont
+accessibles depuis trois liens dédiés de l’espace Administrateur. La migration
+`accounts.0012_fusion_roles_administratifs` transfère les comptes, permissions et
+restrictions documentaires vers Administrateur; son instantané technique rend le retour
+arrière réversible.
 La validation des affectations interdit de cumuler les tâches de numérisation et de
 contrôle qualité, d'établissement et validation d'élimination, ainsi que l'administration
 technique avec la signature et la validation d'élimination.
@@ -52,6 +56,51 @@ et l'export CSV respecte les filtres de recherche. La route publique
 officiel, la date de génération et l'état de signature, sans information sur le demandeur.
 Les guards Angular et la navigation masquent également les écrans sans permission, mais
 les permissions du backend restent la protection effective.
+
+L'administrateur dispose du catalogue complet des permissions et peut les attribuer aux
+rôles et comptes avant leur utilisation. Les utilisateurs `is_staff` sans permission GED
+effective ne bénéficient d'aucun accès implicite; seuls les superutilisateurs conservent
+le contournement technique réservé par Django. Les contrôles de séparation métier restent
+actifs pour les rôles ordinaires.
+
+Les notifications internes sont générées après validation transactionnelle des actions
+auditées. Les événements de document et de lot notifient les rôles concernés lors des
+transmissions, décisions qualité et archivages; les changements de rôles et permissions
+notifient les comptes affectés. Les notifications ne sont pas émises pour une transaction
+annulée, et chaque compte ne peut consulter que ses propres notifications.
+
+## Harmonisation des tableaux
+
+Les 15 tableaux actuels suivent une convention commune : en-têtes traduits en français,
+arabe et anglais, libellés complets (référence, date de dépôt/création, statut, actions),
+`scope="col"` pour l'accessibilité et le style partagé `.data-table`.
+L'inventaire inclut les écrans existants de Direction, Scolarité et Financier; aucune
+nouvelle fonctionnalité métier du Lot 3 n'est ajoutée par cette harmonisation.
+
+| Espace | Nombre | Données principales |
+| --- | ---: | --- |
+| Documents | 2 | Documents et types de documents |
+| Utilisateurs | 1 | Comptes, profil, état et actions |
+| Audit | 1 | Événements, acteur, entité, adresse IP et date |
+| Scolarité | 3 | Demandes, documents officiels générés et documents récents |
+| Direction | 3 | Demandes à valider, documents à signer et documents récents |
+| Financier | 2 | Paiements à vérifier et historique des paiements |
+| Ressources humaines | 2 | Dossiers du personnel et documents RH |
+| Enseignant | 1 | Documents pédagogiques |
+
+Pour tout nouveau tableau, utiliser la classe `data-table`, des en-têtes explicites et
+localisés, un `scope="col"` par colonne et des libellés de date adaptés à la donnée
+affichée. Conserver les colonnes propres au métier, mais ne pas utiliser de titre vide,
+de symbole seul ou d'abréviation ambiguë.
+
+Validation de ces améliorations :
+
+- `manage.py test apps.accounts apps.core apps.documents apps.digitization apps.workflow` :
+  103 tests réussis.
+- `npm test -- --watch=false` : 28 tests réussis.
+- `npm run build` : réussi; les avertissements de budget Angular et `DatePipe` inutilisé
+  restent non bloquants.
+- `manage.py makemigrations --check --dry-run` : aucune migration manquante.
 
 ## Avancement
 
@@ -106,8 +155,8 @@ python manage.py migrate
 python manage.py seed_demo_users --confirm
 ```
 
-La commande crée 14 comptes actifs (les 10 types principaux et 4 rôles facultatifs),
-avec des rôles dédiés et un profil étudiant de démonstration. Elle affiche les 14
+La commande crée 13 comptes actifs (les 10 types principaux et 3 rôles facultatifs),
+avec des rôles dédiés et un profil étudiant de démonstration. Elle affiche les 13
 identifiants et génère un mot de passe aléatoire commun; ce mot de passe n'est pas
 conservé dans le dépôt. Une nouvelle exécution réinitialise ces comptes et génère un
 nouveau mot de passe. Ne jamais utiliser ces comptes sur une base de production.
@@ -202,8 +251,8 @@ La durée n'est pas prolongée implicitement.
 
 ## API Utilisateurs
 
-Toutes les routes ci-dessous exigent la permission `utilisateurs.gerer`; les comptes
-`is_staff` historiques sans rôle et les superutilisateurs restent compatibles.
+Toutes les routes ci-dessous exigent la permission `utilisateurs.gerer`; les
+superutilisateurs restent compatibles.
 La liste est paginée (20 résultats par défaut) et accepte `search`, `type_utilisateur`,
 `is_active` et les paramètres d'ordre exposés par l'API.
 
@@ -224,8 +273,8 @@ n'est jamais renvoyé dans les réponses.
 ## API Rôles et permissions
 
 La gestion des rôles et permissions exige les permissions GED correspondantes
-(`roles.gerer` et `permissions.gerer`). Les comptes `is_staff` historiques sans rôle
-et les superutilisateurs restent compatibles.
+(`roles.gerer` et `permissions.gerer`). Les superutilisateurs restent compatibles;
+`is_staff` seul n'accorde pas de permission métier.
 Les listes sont paginées (100 résultats par défaut, `page_size` plafonné à 200),
 recherchables et triables. Un rôle retourne ses permissions associées et accepte
 `permission_ids` en écriture.
@@ -299,3 +348,81 @@ disponible en français, arabe et anglais.
 Le SMTP Gmail réel, les prestataires externes et le parcours navigateur complet ne sont pas
 validés. La configuration Gmail est documentée plus haut; aucun secret n'est inclus dans
 le dépôt. Les tests doivent être lancés sur une base de test, jamais contre la production.
+
+## Lot 2 — Gestion opérationnelle des documents et archivage
+
+L'implémentation suit l'ordre Opérateur → Contrôleur qualité → Archiviste. Les trois
+espaces sont implémentés et validés, avec un test d'intégration de bout en bout.
+
+| Espace | Responsabilités et permissions |
+| --- | --- |
+| Opérateur (`ged-demo-operateur`, rôle `operateur`) | Créer et indexer les documents, gérer les métadonnées et versions pendant l'indexation, importer dans ses propres lots avec un type de document visible, et corriger l'OCR. Pas de validation, d'archivage, de suppression ou de téléchargement de version. |
+| Contrôleur qualité (`ged-demo-controleur`, rôle `controleur`) | Consulter les documents et lots soumis, valider ou rejeter les fiches hors lot avec un motif, contrôler les lots, demander une reprise ou rejeter; pas de création, de modification d'indexation ni d'archivage. |
+| Archiviste (`ged-demo-archiviste`, rôle `archiviste`) | Consulter les documents validés/archivés, télécharger les versions nécessaires au classement, archiver les fiches validées hors lot ou les lots validés, gérer les dossiers de classement, les règles de conservation, les emplacements et les bordereaux d'élimination. Pas de création ou modification d'indexation, de validation qualité ni de gestion des types de documents. |
+
+L'API interdit à l'Opérateur de modifier une fiche, une version ou l'OCR après sa
+transmission au contrôle. La transmission d'une fiche exige une version de fichier; les
+décisions et changements de statut sont journalisés. L'espace de numérisation ne liste
+et ne permet de traiter que les lots dont l'utilisateur est l'opérateur. Le type choisi
+à l'import est vérifié côté serveur contre les types autorisés au rôle.
+
+Le Contrôleur qualité ne peut pas contrôler un lot qu'il a lui-même créé. Les décisions
+sur les lots synchronisent le statut de leurs documents et conservent l'historique des
+contrôles, y compris après une demande de reprise. La permission `document.valider` est
+réservée au contrôle qualité; l'archivage direct ou par lot exige `documents.classer`.
+L'Archiviste ne voit que les documents validés et leur historique d'archivage/conservation.
+L'archivage d'un lot est refusé si le lot est vide ou si un document n'est pas validé;
+chaque document archivé et le lot lui-même sont inscrits au journal d'audit.
+
+Validation de la phase Opérateur :
+
+- `manage.py test apps.documents apps.digitization` : 16 tests réussis.
+- `npm test -- --watch=false` : 28 tests réussis.
+- `npm run build` : réussi; seuls les avertissements de budget Angular et l'import
+  `DatePipe` inutilisé préexistants sont signalés.
+
+Validation de la phase Contrôleur qualité :
+
+- `manage.py test apps.documents apps.digitization apps.accounts` : 78 tests réussis.
+- `npm test -- --watch=false` : 28 tests réussis.
+- `npm run build` : réussi; avertissements Angular préexistants de budgets et de
+  `DatePipe` inutilisé.
+- `manage.py makemigrations --check --dry-run` : aucune migration manquante.
+
+Validation de la phase Archiviste et intégration du Lot 2 :
+
+- `manage.py test apps.documents apps.digitization apps.accounts` : 82 tests réussis,
+  dont le parcours Opérateur → Contrôleur qualité → Archiviste et les refus d'accès.
+- `npm test -- --watch=false` : 28 tests réussis.
+- `npm run build` : réussi; seuls les avertissements Angular préexistants de budgets
+  et de `DatePipe` inutilisé sont signalés.
+- `manage.py makemigrations --check --dry-run` : aucune migration manquante.
+
+## Améliorations récentes des interfaces et intégration paiement
+
+- **Navigation & Layout commun** :
+  - Ajout d'un fil d'Ariane dynamique (`BreadcrumbComponent` dans `frontend/src/app/shared/breadcrumb/breadcrumb.component.ts`) intégré dans `ShellComponent`.
+  - Amélioration de la responsivité du footer sur desktop, tablette et mobile (`shell.component.scss`).
+- **Espace Administrateur (`/systeme`)** :
+  - Accès direct aux sections Sauvegardes, Supervision et Paramètres système, avec affichage contrôlé par permissions.
+- **Auditeur (`/audit`)** et **Tableau de bord (`/accueil`)** :
+  - Correction de la responsivité des menus déroulants *Type d'action* (`audit.component.scss`) et *Période de référence* (`accueil.component.scss`).
+- **Espace Direction (`/direction`) & Workflow (`/demandes`)** :
+  - Contraste amélioré en mode sombre sur les cartes *Actions rapides* (texte noir sur fond blanc).
+  - Harmonisation des libellés de statut des documents via `StatutDocumentPipe` (suppression des underscores `_`, ex. `en_controle` → `En contrôle`).
+  - Limitation des rôles autorisés dans le workflow des demandes (`scolarite`, `financier`, `direction`) côté Backend (`EtapeWorkflowCreateSerializer`) et Frontend (`DemandesComponent`).
+  - Centrage du bouton *Ajouter une étape* et notification ciblée selon l'espace concerné par l'étape ajoutée.
+- **Espace Scolarité (`/scolarite`)** :
+  - Contraste amélioré dans *Actions rapides* et *Génération des documents officiels* (texte noir sur fond blanc).
+  - Implémentation complète de la génération de documents officiels (attestations, duplicata, relevés de notes), de la délivrance (`livrer`) et de la vérification d'authenticité par QR code (`/api/verification/<code_qr>/`).
+- **Paiement en ligne** :
+  - Étude comparative des fournisseurs mauritaniens et guide complet d'intégration Bankily (BPM) documentés dans [`paiement_integre.md`](./paiement_integre.md).
+
+## Remplacer le paiement simulé (mock) par un fournisseur réel
+
+L'architecture de paiement repose sur le contrat `FournisseurPaiement` (`backend/apps/workflow/payments/base.py`) et l'implémentation par défaut `MockPaymentProvider` (`backend/apps/workflow/payments/mock.py`).
+
+Pour brancher un fournisseur réel sans modifier les vues ni le frontend :
+1. Créer une nouvelle classe dans `backend/apps/workflow/payments/` implémentant `initier(demande, mode) -> ResultatInitiation` et `verifier(paiement) -> bool`.
+2. Enregistrer cette classe dans le dictionnaire `FOURNISSEURS_PAIEMENT` de `backend/apps/workflow/payments/__init__.py` (ex. `"mon_fournisseur": MonFournisseurProvider`).
+3. Dans `.env`, définir `PAYMENT_PROVIDER=mon_fournisseur` et `PAYMENT_MOCK_ENABLED=False` (désactive automatiquement les endpoints de simulation en `404`).

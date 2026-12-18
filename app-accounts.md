@@ -25,9 +25,12 @@ Les dix types pris en charge par `Utilisateur.type_utilisateur` sont :
 administrateur, archiviste, opérateur, contrôleur, auditeur, scolarité,
 financier, direction, ancien étudiant et utilisateur externe.
 
-La migration `accounts.0004_profils_et_permissions_initiaux` ajoute aussi quatre
-rôles facultatifs, sans les ajouter aux types d’utilisateur : super administrateur,
-agent RH, enseignant et visiteur en lecture seule.
+Le rôle historique de gestion système a été fusionné dans Administrateur par la
+migration réversible `accounts.0012_fusion_roles_administratifs`. Elle transfère
+les permissions et les associations des comptes, types de documents et dossiers.
+Les migrations précédentes restent inchangées pour préserver la compatibilité des
+installations existantes. Les autres rôles facultatifs sont l’agent RH,
+l’enseignant et le visiteur en lecture seule.
 
 ## Fonctionnalités exposées
 
@@ -72,7 +75,7 @@ Les rôles principaux et leurs responsabilités configurées sont :
 
 | Rôle | Principales permissions |
 | --- | --- |
-| Administrateur | Gestion des comptes, rôles, permissions, types de documents, classement, sauvegardes, supervision et audit |
+| Administrateur | Gestion globale des comptes, rôles et permissions et accès à toutes les entités, y compris les opérations métier sensibles |
 | Auditeur | Consultation et export du journal d’audit |
 | Direction | Validation des demandes et éliminations, signature et tableau de bord |
 | Archiviste | Classement, conservation, emplacements et établissement des éliminations |
@@ -83,9 +86,14 @@ Les rôles principaux et leurs responsabilités configurées sont :
 | Ancien étudiant | Création et suivi de ses demandes, téléchargement de ses documents livrés |
 | Externe | Vérification publique de l’authenticité d’un document |
 
-Les rôles facultatifs sont le super administrateur (paramètres techniques,
-sauvegardes et supervision), l’agent RH (dossiers du personnel), l’enseignant
+Les autres rôles facultatifs sont l’agent RH (dossiers du personnel), l’enseignant
 (procès-verbaux de notes) et le visiteur en lecture seule (documents publics).
+
+Le rôle Administrateur dispose de toutes les permissions présentes au catalogue,
+y compris celles ajoutées ultérieurement, et peut consulter les entités sans les
+restrictions documentaires réservées aux rôles métier. Un compte `is_staff` sans rôle
+Administrateur ni permission GED n'obtient aucun accès implicite. Les permissions
+effectives du profil `/api/auth/me/` reflètent le catalogue courant.
 
 ### Anciens étudiants
 
@@ -122,12 +130,15 @@ accès aux archives ni aux informations personnelles du demandeur.
   technique et signature/validation d’élimination.
 - L’accès à un document métier exige une permission et peut être limité par les
   rôles autorisés sur le type de document et sur le dossier ou ses dossiers
-  parents.
-- Les anciens étudiants et utilisateurs externes ne peuvent pas utiliser les
-  droits internes pour accéder aux archives.
+  parents pour les rôles métier; le rôle Administrateur dispose de l'accès global.
+- Les anciens étudiants et utilisateurs externes sans rôle Administrateur ne
+  peuvent pas utiliser leurs droits internes pour accéder aux archives.
 - Les actions sensibles exposées, notamment les opérations de compte, les
   changements de rôles, les consultations d’audit et les exports, sont inscrites
   au journal.
+- Les actions auditées déclenchent des notifications après commit; les événements
+  de documents, lots et changements de permissions sont routés vers les rôles et
+  comptes concernés. La transaction annulée ne produit pas de notification.
 - Dans l’interface Django Admin, l’audit est en lecture seule et les rôles et
   permissions sont présentés sans gestion directe de leurs affectations métier.
 
@@ -151,6 +162,8 @@ configurer; le détail du backlog est dans [taches-manquants.md](./taches-manqua
 - `backend/apps/accounts/views.py` : endpoints et contrôles d’accès.
 - `backend/apps/accounts/urls.py` : routes de l’application.
 - `backend/apps/accounts/audit.py` : enregistrement des événements d’audit.
+- `backend/apps/core/audit_notifications.py` : routage post-commit des notifications
+  déclenchées par le journal d'audit.
 - `backend/apps/accounts/migrations/` : évolution du schéma et catalogue initial
   des rôles et permissions.
 - `backend/apps/accounts/tests.py` : tests des parcours d’authentification, de
